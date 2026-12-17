@@ -6,7 +6,7 @@ members = ["crates/core", "crates/win", "crates/app"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
-repository = "https://github.com/OWNER/REPO"
+repository = "https://github.com/sparsh-kamat/instant-gallery"
 keywords = ["photos", "gallery", "video", "windows", "slint"]
 categories = ["multimedia", "gui"]
 

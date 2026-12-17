@@ -54,7 +54,7 @@ Instant Gallery has no account, makes no network requests, and sends no telemetr
 
 ## Install
 
-1. Download `InstantGallery-vX.Y.Z-windows-x64.zip` from the [Releases page](https://github.com/OWNER/REPO/releases).
+1. Download `InstantGallery-vX.Y.Z-windows-x64.zip` from the [Releases page](https://github.com/sparsh-kamat/instant-gallery/releases).
 2. Unzip it anywhere and run `instant-gallery.exe`.
 
 Requires Windows 10 or 11, x64.
