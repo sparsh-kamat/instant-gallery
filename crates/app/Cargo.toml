@@ -4,6 +4,10 @@ description = "Reel: a fast, local, open-source photo and video gallery for Wind
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [[bin]]
 name = "reel"

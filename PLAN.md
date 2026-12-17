@@ -28,9 +28,9 @@ no account, no cloud, no web view.
 | UI | Slint (Fluent style) | Native renderer (no web view), Windows 11 look built in, virtualised lists. Royalty-free license fits an open-source app |
 | Thumbnails | Windows Shell thumbnail API (`IShellItemImageFactory`) via `windows` crate | Same cache as File Explorer: instant for photos, videos, HEIC, RAW (whatever codecs Windows has) |
 | Metadata | Windows Property System (date taken, duration, dimensions) | Same coverage as Explorer, no extra codecs |
-| Scan | `jwalk` (parallel walk) | 13k files in well under a second |
+| Scan | `jwalk` (parallel walk) | Tens of thousands of files in about a second |
 | Cache | SQLite (`rusqlite`, bundled) | Second launch reads the index instead of re-scanning |
-| Video playback | M1: system player. M2: in-app via Media Foundation | Keep M1 small |
+| Video playback | In-app via Media Foundation (hardware decoding) | Plays whatever Windows can decode |
 | Phone import | Windows Portable Devices API (M3) | Same API the old Photos import used |
 | License | MIT | Simple, permissive |
 
@@ -43,7 +43,7 @@ crates/
 ```
 
 ## Milestones
-**M1: MVP gallery** (this build)
+**M1: MVP gallery** (done)
 - Scan Pictures + Videos (+ user-added folders), mixed photos and videos
 - Timeline grid grouped by month, virtualised, thumbnails load in as you scroll
 - Video tiles show a play badge and duration
@@ -53,7 +53,7 @@ crates/
 - Sort by date taken or date modified (asked for in the thread)
 
 **M2: feels complete**
-- In-app video playback (Media Foundation)
+- [x] In-app video playback (Media Foundation), done
 - Folder sidebar, filters (photos / videos / all), slideshow
 - Rotate, copy, share; set as default app for images and videos
 - File watching for live updates
@@ -69,5 +69,5 @@ crates/
 ## Build process
 1. Scaffold workspace and shared types (`core::MediaItem`, thumbnail request/response API).
 2. In parallel (subagents): `core` indexer + cache, `win` thumbnails + metadata, `app` UI on mock data.
-3. Integrate, run against the real library (~13k photos, ~110 videos on this PC), profile.
+3. Integrate, run against a large real-world library, profile.
 4. Polish: Mica, animations, empty states, keyboard shortcuts.

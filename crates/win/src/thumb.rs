@@ -78,7 +78,7 @@ fn provider_thumbnail(path: &Path, size: u32) -> Result<Rgba> {
         let _ = DeleteObject(hbm.into());
         let mut img = result?;
         if alpha == WTSAT_RGB {
-            for p in img.pixels.chunks_exact_mut(4) {
+            for p in img.pixels.as_chunks_mut::<4>().0 {
                 p[3] = 255;
             }
         }
@@ -202,7 +202,7 @@ pub(crate) fn hbitmap_to_rgba(hbm: HBITMAP) -> Result<Rgba> {
 pub fn bgra_to_rgba(px: &mut [u8]) {
     let mut any_alpha = false;
     let mut premultiplied = true;
-    for p in px.chunks_exact(4) {
+    for p in px.as_chunks::<4>().0 {
         let a = p[3];
         if a != 0 {
             any_alpha = true;
@@ -212,13 +212,13 @@ pub fn bgra_to_rgba(px: &mut [u8]) {
         }
     }
     if !any_alpha {
-        for p in px.chunks_exact_mut(4) {
+        for p in px.as_chunks_mut::<4>().0 {
             p.swap(0, 2);
             p[3] = 255;
         }
         return;
     }
-    for p in px.chunks_exact_mut(4) {
+    for p in px.as_chunks_mut::<4>().0 {
         p.swap(0, 2);
         let a = p[3] as u32;
         if premultiplied && a != 0 && a != 255 {
@@ -265,7 +265,7 @@ pub fn resize_area(src: &Rgba, dw: u32, dh: u32) -> Rgba {
             let (mut r, mut g, mut b, mut a, mut n) = (0u64, 0u64, 0u64, 0u64, 0u64);
             for sy in y0..y1 {
                 let row = &src.pixels[(sy * sw + x0) * 4..(sy * sw + x1) * 4];
-                for p in row.chunks_exact(4) {
+                for p in row.as_chunks::<4>().0 {
                     let pa = p[3] as u64;
                     r += p[0] as u64 * pa;
                     g += p[1] as u64 * pa;
@@ -275,8 +275,9 @@ pub fn resize_area(src: &Rgba, dw: u32, dh: u32) -> Rgba {
                 }
             }
             let o = &mut out[(y * dw_u + x) * 4..(y * dw_u + x) * 4 + 4];
-            if a > 0 {
-                o[0] = ((r + a / 2) / a) as u8;
+            // a == 0 (fully transparent) leaves the zero-initialised colour as is.
+            if let Some(q) = (r + a / 2).checked_div(a) {
+                o[0] = q as u8;
                 o[1] = ((g + a / 2) / a) as u8;
                 o[2] = ((b + a / 2) / a) as u8;
             }

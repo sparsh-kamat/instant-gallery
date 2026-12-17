@@ -2,33 +2,104 @@
 
 A fast, local, open-source photo and video gallery for Windows.
 
-Open it, and every photo and video on your PC is there in one timeline.
-No account, no cloud, no web view.
+Open it, and every photo and video on your PC is in one timeline. No account, no cloud, no web view.
+
+Reel is an independent project. It is not affiliated with or endorsed by Microsoft.
+
+![Reel gallery, dark theme](docs/screenshots/gallery-dark.png)
 
 ## Why
-Windows 11 turned the Photos app into a bare viewer and moved the gallery into a
-OneDrive-delivered web app. Reel brings back the gallery: native, instant, and yours.
 
-## Features (M1)
-- Photos and videos together, grouped by month
-- Thumbnails from the same cache File Explorer uses, so they appear instantly
-- Sort by date taken or date modified
-- Full-window viewer with keyboard navigation
-- In-app video playback (Media Foundation, hardware decoding): seek bar, volume,
-  loop, full screen, auto-hiding controls; plays whatever Windows can (H.264, HEVC, MKV...)
-- Opens in under a second after the first run (SQLite index)
+Windows 11 split the Photos app in two. The old app became a bare viewer, and the gallery moved into a web app delivered through OneDrive. Without OneDrive there is no gallery. Reel is a native, local gallery for photos and videos together, with no account and no sign-in.
 
-## Build
-Requires Rust (MSVC toolchain) and Visual Studio Build Tools with the C++ workload.
+| | |
+|---|---|
+| ![Video player](docs/screenshots/video-player.png) | ![Gallery, light theme](docs/screenshots/gallery-light.png) |
+
+## Features
+
+- **One timeline.** Photos and videos are grouped by month and mixed together. Filter by All, Photos or Videos.
+- **Folders.** Scans your Pictures and Videos folders by default; add any other folder.
+- **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
+- **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.
+- **Viewer.** Full-window viewer with keyboard navigation, open file location, and delete to the Recycle Bin.
+- **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, loop, full screen, and controls that hide automatically. Plays what Windows can play.
+- **Looks like Windows 11.** Mica backdrop, dark and light themes.
+- **Instant start.** A SQLite index means the gallery opens immediately on later launches; a background rescan picks up changes.
+
+### Keyboard shortcuts
+
+| Where | Key | Action |
+|---|---|---|
+| Anywhere | Ctrl+1 / 2 / 3 | All, Photos, Videos |
+| Anywhere | F5 | Rescan |
+| Anywhere | + / - | Larger / smaller tiles |
+| Gallery | Arrows, PgUp, PgDn, Home, End | Move selection |
+| Gallery | Enter or Space | Open |
+| Viewer | Left / Right (also PgUp, PgDn) | Previous / next item |
+| Viewer | Home / End | First / last item |
+| Viewer | Delete | Move to Recycle Bin |
+| Viewer | Esc or Backspace | Close |
+| Video | Space, Enter or K | Play / pause |
+| Video | J / L | Back / forward 10 s |
+| Video | Shift+Left / Shift+Right | Back / forward 5 s |
+| Video | Up / Down | Volume up / down |
+| Video | M | Mute |
+| Video | F | Full screen (Esc leaves it) |
+| Video | 0-9 | Jump to 0%-90% |
+
+## Privacy
+
+Reel has no account, makes no network requests, and sends no telemetry. The index is stored locally in `%LOCALAPPDATA%\Reel`. Your files are only read, except when you choose Delete, which sends them to the Recycle Bin.
+
+## Install
+
+1. Download `Reel-vX.Y.Z-windows-x64.zip` from the [Releases page](https://github.com/OWNER/REPO/releases).
+2. Unzip it anywhere and run `reel.exe`.
+
+Requires Windows 10 or 11, x64.
+
+- HEVC (H.265) video needs Microsoft's HEVC Video Extension from the Microsoft Store. HEIC photos need the HEIF Image Extensions.
+- The executable is not code-signed, so SmartScreen may show a warning the first time. Choose "More info", then "Run anyway".
+
+## Build from source
+
+Requirements: stable Rust with the MSVC toolchain, and Visual Studio Build Tools with the "Desktop development with C++" workload.
 
 ```
-cargo run --release
+cargo run --release -p reel
 ```
 
-## Layout
-- `crates/core`: media model, folder scan, SQLite index, timeline layout (portable)
-- `crates/win`: Windows shell thumbnails, WIC decoding, metadata, Explorer actions
-- `crates/app`: Slint UI
+Tip: if the build fails with path-too-long errors, enable Windows long paths or move the checkout closer to the drive root, and set `CARGO_TARGET_DIR` to a short path such as `C:\t\reel`.
+
+## Project layout
+
+- `crates/core`: media model, folder scan, SQLite index, timeline layout. No Windows APIs; unit-tested.
+- `crates/win`: shell thumbnails, WIC decoding, property metadata, Explorer actions, Media Foundation video player.
+- `crates/app`: Slint UI and wiring (`crates/app/ui`).
+
+See [PLAN.md](PLAN.md) for design notes and [CHANGELOG.md](CHANGELOG.md) for release history.
+
+## Roadmap
+
+- Import from phone, camera and SD card
+- Slideshow
+- Folder tree
+- Search
+- Rotate and share
+- Packaging: MSIX, winget, Microsoft Store
+
+## Contributing
+
+Issues and pull requests are welcome. Before opening a PR, run:
+
+```
+cargo test --workspace
+cargo clippy --workspace --all-targets
+```
 
 ## License
-MIT. The UI uses [Slint](https://slint.dev) under its royalty-free license.
+
+Reel is released under the [MIT License](LICENSE).
+
+The UI is built with [Slint](https://slint.dev), used under the Slint Royalty-free License 2.0. That license requires one of two attributions: show the `AboutSlint` widget in an About screen reachable from the application, or show the Slint badge on a public web page (preferably where the binaries are downloaded). Reel does the first: Settings has an About section containing the `AboutSlint` widget.

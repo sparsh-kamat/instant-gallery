@@ -6,6 +6,11 @@ members = ["crates/core", "crates/win", "crates/app"]
 version = "0.1.0"
 edition = "2021"
 license = "MIT"
+repository = "https://github.com/OWNER/REPO"
+homepage = "https://github.com/OWNER/REPO"
+readme = "README.md"
+keywords = ["photos", "gallery", "video", "windows", "slint"]
+categories = ["multimedia", "gui"]
 
 [workspace.dependencies]
 reel-core = { path = "crates/core" }

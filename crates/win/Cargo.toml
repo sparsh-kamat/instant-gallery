@@ -4,6 +4,10 @@ description = "Windows integration for Reel: shell thumbnails, WIC decoding, pro
 version.workspace = true
 edition.workspace = true
 license.workspace = true
+repository.workspace = true
+homepage.workspace = true
+keywords.workspace = true
+categories.workspace = true
 
 [dependencies]
 reel-core.workspace = true
