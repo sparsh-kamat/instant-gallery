@@ -18,6 +18,7 @@ use anyhow::Result;
 use reel_core::{MediaKind, Metadata, MetadataProvider};
 
 mod com;
+mod player;
 mod props;
 mod service;
 mod shell;
@@ -26,6 +27,7 @@ mod thumb;
 mod wic;
 
 pub use com::{filetime_to_unix, is_cloud_placeholder};
+pub use player::{PlayerEvent, VideoPlayer};
 #[doc(hidden)]
 pub use props::{read_metadata_with, StoreMode};
 #[doc(hidden)]
