@@ -4,10 +4,10 @@ import { Theme, Icon, IconButton } from "components/theme.slint";
 import { NavPane, FolderEntry } from "components/nav.slint";
 import { Gallery, RowData, TileData } from "components/grid.slint";
 import { FirstScanState, EmptyState } from "components/states.slint";
-import { Viewer } from "components/viewer.slint";
+import { Viewer, Video } from "components/viewer.slint";
 import { SettingsPage } from "components/settings.slint";
 
-export { Theme, FolderEntry, RowData, TileData }
+export { Theme, FolderEntry, RowData, TileData, Video }
 
 export component AppWindow inherits Window {
     title: "Reel";
@@ -113,6 +113,55 @@ export component AppWindow inherits Window {
 
         key-pressed(e) => {
             if root.viewer-open {
+                // Esc leaves full screen first, then closes the viewer.
+                if e.text == Key.Escape && Video.fullscreen {
+                    Video.toggle-fullscreen();
+                    return accept;
+                }
+                if root.viewer-is-video && !e.modifiers.control && !e.modifiers.alt {
+                    viewer.poke();
+                    if e.text == Key.Space || e.text == Key.Return || e.text == "k" || e.text == "K" {
+                        viewer.toggle-play();
+                        return accept;
+                    }
+                    if e.text == "j" || e.text == "J" {
+                        Video.seek-by(-10000);
+                        return accept;
+                    }
+                    if e.text == "l" || e.text == "L" {
+                        Video.seek-by(10000);
+                        return accept;
+                    }
+                    if e.modifiers.shift && e.text == Key.LeftArrow {
+                        Video.seek-by(-5000);
+                        return accept;
+                    }
+                    if e.modifiers.shift && e.text == Key.RightArrow {
+                        Video.seek-by(5000);
+                        return accept;
+                    }
+                    if e.text == "m" || e.text == "M" {
+                        Video.toggle-mute();
+                        return accept;
+                    }
+                    if e.text == "f" || e.text == "F" {
+                        Video.toggle-fullscreen();
+                        return accept;
+                    }
+                    if e.text == Key.UpArrow {
+                        Video.volume-step(0.1);
+                        return accept;
+                    }
+                    if e.text == Key.DownArrow {
+                        Video.volume-step(-0.1);
+                        return accept;
+                    }
+                    if e.text.character-count == 1 && e.text.is-float() {
+                        // 0-9: jump to 0%..90%
+                        Video.seek-fraction(e.text.to-float() / 10);
+                        return accept;
+                    }
+                }
                 if e.text == Key.Escape || e.text == Key.Backspace {
                     root.viewer-close();
                     keys.focus();
@@ -126,8 +175,6 @@ export component AppWindow inherits Window {
                     root.viewer-jump(true);
                 } else if e.text == Key.Delete {
                     viewer.ask-delete();
-                } else if (e.text == Key.Return || e.text == Key.Space) && root.viewer-is-video {
-                    root.viewer-play();
                 } else {
                     return reject;
                 }
@@ -472,7 +519,10 @@ export component AppWindow inherits Window {
             }
             step(d) => { root.viewer-step(d); }
             reveal => { root.viewer-reveal(); }
-            delete-confirmed => { root.viewer-delete(); }
+            delete-confirmed => {
+                root.viewer-delete();
+                keys.focus();
+            }
             play => { root.viewer-play(); }
         }
     }
