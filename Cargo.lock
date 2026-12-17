@@ -3748,6 +3748,7 @@ dependencies = [
  "chrono",
  "env_logger",
  "log",
+ "raw-window-handle",
  "reel-core",
  "reel-win",
  "slint",

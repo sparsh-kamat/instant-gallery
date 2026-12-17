@@ -1,0 +1,223 @@
+// Left navigation pane: views, folders, settings. Collapses to an icon rail.
+import { Theme, Icon, IconButton } from "theme.slint";
+
+export struct FolderEntry {
+    name: string,
+    path: string,
+    count: string,
+}
+
+component NavItem inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <string> badge;
+    in property <bool> selected;
+    in property <bool> collapsed;
+    in property <bool> removable;
+    callback clicked;
+    callback remove;
+
+    height: 36px;
+    border-radius: 4px;
+    background: ta.pressed ? Theme.subtle-pressed : root.selected ? Theme.subtle-selected : ta.has-hover ? Theme.subtle-hover : transparent;
+    animate background { duration: 83ms; }
+    accessible-role: tab;
+    accessible-label: root.label;
+    accessible-item-selected: root.selected;
+    accessible-action-default => { root.clicked(); }
+
+    // Selection pill
+    Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: 3px;
+        height: root.selected ? 16px : 0px;
+        border-radius: 1.5px;
+        background: Theme.accent;
+        animate height { duration: 167ms; easing: ease-out; }
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+
+        Icon {
+            x: 10px;
+            width: 20px;
+            glyph: root.glyph;
+        }
+
+        Text {
+            x: 44px;
+            width: parent.width - 44px - 52px;
+            text: root.label;
+            color: Theme.text;
+            font-size: 14px;
+            vertical-alignment: center;
+            overflow: elide;
+            opacity: root.collapsed ? 0 : 1;
+            animate opacity { duration: 120ms; }
+        }
+
+        if !root.collapsed && !(root.removable && ta.has-hover) : Text {
+            x: parent.width - self.width - 12px;
+            text: root.badge;
+            color: Theme.text-tertiary;
+            font-size: 12px;
+            vertical-alignment: center;
+        }
+
+        // "Remove folder" appears on hover.
+        if !root.collapsed && root.removable && ta.has-hover : Rectangle {
+            x: parent.width - 32px;
+            y: 4px;
+            width: 28px;
+            height: 28px;
+            border-radius: 4px;
+            background: remove-area.has-hover ? Theme.subtle-hover : transparent;
+            accessible-role: button;
+            accessible-label: "Remove folder";
+            Icon {
+                glyph: "\u{E711}";
+                font-size: 10px;
+                color: Theme.text-secondary;
+            }
+
+            remove-area := TouchArea {
+                clicked => { root.remove(); }
+            }
+        }
+    }
+}
+
+export component NavPane inherits Rectangle {
+    in-out property <bool> collapsed;
+    in property <int> selected;
+    in property <string> count-all;
+    in property <string> count-photos;
+    in property <string> count-videos;
+    in property <[FolderEntry]> folders;
+    callback select(int);
+    callback add-folder;
+    callback remove-folder(int);
+    callback toggled(bool);
+
+    clip: true;
+
+    VerticalLayout {
+        padding: 4px;
+        padding-top: 6px;
+        spacing: 2px;
+
+        HorizontalLayout {
+            height: 40px;
+            alignment: start;
+            spacing: 8px;
+            IconButton {
+                width: 40px;
+                glyph: "\u{E700}";
+                label: root.collapsed ? "Expand navigation" : "Collapse navigation";
+                clicked => {
+                    root.collapsed = !root.collapsed;
+                    root.toggled(root.collapsed);
+                }
+            }
+
+            Text {
+                text: "Reel";
+                font-size: 14px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                opacity: root.collapsed ? 0 : 1;
+            }
+        }
+
+        Rectangle {
+            height: 6px;
+        }
+
+        NavItem {
+            glyph: "\u{E8A9}";
+            label: "All";
+            badge: root.count-all;
+            selected: root.selected == 0;
+            collapsed: root.collapsed;
+            clicked => { root.select(0); }
+        }
+
+        NavItem {
+            glyph: "\u{EB9F}";
+            label: "Photos";
+            badge: root.count-photos;
+            selected: root.selected == 1;
+            collapsed: root.collapsed;
+            clicked => { root.select(1); }
+        }
+
+        NavItem {
+            glyph: "\u{E714}";
+            label: "Videos";
+            badge: root.count-videos;
+            selected: root.selected == 2;
+            collapsed: root.collapsed;
+            clicked => { root.select(2); }
+        }
+
+        Rectangle {
+            height: 13px;
+            Rectangle {
+                x: 8px;
+                y: 6px;
+                width: parent.width - 16px;
+                height: 1px;
+                background: Theme.divider;
+            }
+        }
+
+        HorizontalLayout {
+            padding-left: 12px;
+            height: root.collapsed ? 0px : 28px;
+            Text {
+                text: "Folders";
+                font-size: 12px;
+                font-weight: 600;
+                color: Theme.text-secondary;
+                vertical-alignment: center;
+                opacity: root.collapsed ? 0 : 1;
+            }
+        }
+
+        Flickable {
+            vertical-stretch: 1;
+            content-height: folder-list.preferred-height;
+            folder-list := VerticalLayout {
+                alignment: start;
+                spacing: 2px;
+                for folder[i] in root.folders : NavItem {
+                    glyph: "\u{E8B7}";
+                    label: folder.name;
+                    badge: folder.count;
+                    removable: true;
+                    selected: root.selected == 10 + i;
+                    collapsed: root.collapsed;
+                    clicked => { root.select(10 + i); }
+                    remove => { root.remove-folder(i); }
+                }
+                NavItem {
+                    glyph: "\u{E710}";
+                    label: "Add folder";
+                    collapsed: root.collapsed;
+                    clicked => { root.add-folder(); }
+                }
+            }
+        }
+
+        NavItem {
+            glyph: "\u{E713}";
+            label: "Settings";
+            selected: root.selected == 99;
+            collapsed: root.collapsed;
+            clicked => { root.select(99); }
+        }
+    }
+}

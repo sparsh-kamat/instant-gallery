@@ -1,11 +1,146 @@
 // Hide the console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
+//! Reel: a fast, local photo and video gallery for Windows.
+//!
+//! Run with `--mock` (or `REEL_MOCK=1`) to use generated data instead of the
+//! real library. Other switches: `--dark` / `--light`, `REEL_MOCK_COUNT=50000`,
+//! `REEL_MICA=0` (solid background), `REEL_DB=path\to\library.db`.
+
 slint::include_modules!();
 
+mod app;
+mod backend;
+mod grid;
+mod mock;
+mod util;
+mod viewer;
+
+use std::path::PathBuf;
+use std::sync::Arc;
+
+use backend::{Backend, EventSink, ThumbSink};
+use slint::ComponentHandle;
+
+fn env_flag(name: &str) -> Option<bool> {
+    std::env::var(name).ok().map(|v| matches!(v.trim(), "1" | "true" | "yes" | "on"))
+}
+
+fn db_path() -> PathBuf {
+    if let Ok(p) = std::env::var("REEL_DB") {
+        return PathBuf::from(p);
+    }
+    let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
+    base.join("Reel").join("library.db")
+}
+
+/// Windows 11 ships "Segoe Fluent Icons" and "Segoe UI Variable"; Windows 10
+/// has the MDL2 icon font (same code points) and plain Segoe UI.
+fn fonts() -> (&'static str, &'static str, &'static str) {
+    let windir = std::env::var_os("WINDIR").map(PathBuf::from).unwrap_or_else(|| PathBuf::from(r"C:\Windows"));
+    let fonts = windir.join("Fonts");
+    let icons = if fonts.join("SegoeIcons.ttf").exists() { "Segoe Fluent Icons" } else { "Segoe MDL2 Assets" };
+    if fonts.join("SegUIVar.ttf").exists() {
+        (icons, "Segoe UI Variable Text", "Segoe UI Variable Display")
+    } else {
+        (icons, "Segoe UI", "Segoe UI")
+    }
+}
+
+/// The Win32 HWND of the main window, or 0.
+fn hwnd_of(ui: &AppWindow) -> isize {
+    use raw_window_handle::{HasWindowHandle, RawWindowHandle};
+    let handle = ui.window().window_handle();
+    match handle.window_handle() {
+        Ok(h) => match h.as_raw() {
+            RawWindowHandle::Win32(w) => w.hwnd.get(),
+            _ => 0,
+        },
+        Err(_) => 0,
+    }
+}
+
+/// Call `f` once the native window exists (polled every frame, up to
+/// `tries` times; then `f` runs anyway with an HWND of 0).
+fn when_window_ready(weak: slint::Weak<AppWindow>, tries: u32, f: impl FnOnce(AppWindow, isize) + 'static) {
+    slint::Timer::single_shot(std::time::Duration::from_millis(16), move || {
+        let Some(ui) = weak.upgrade() else { return };
+        let hwnd = hwnd_of(&ui);
+        if hwnd != 0 || tries == 0 {
+            if hwnd == 0 {
+                log::warn!("no native window handle; folder picker and Mica are unavailable");
+            }
+            f(ui, hwnd);
+        } else {
+            when_window_ready(weak, tries - 1, f);
+        }
+    });
+}
+
 fn main() -> anyhow::Result<()> {
-    env_logger::init();
+    env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
+    let args: Vec<String> = std::env::args().skip(1).collect();
+    let has = |flag: &str| args.iter().any(|a| a == flag);
+    let mock = has("--mock") || env_flag("REEL_MOCK").unwrap_or(false);
+
     let ui = AppWindow::new()?;
-    ui.run()?;
+
+    let dark = if has("--dark") {
+        true
+    } else if has("--light") {
+        false
+    } else if mock {
+        true
+    } else {
+        reel_win::system_prefers_dark()
+    };
+    let (icon_font, ui_font, display_font) = fonts();
+    let theme = ui.global::<Theme>();
+    theme.set_icon_font(icon_font.into());
+    theme.set_ui_font(ui_font.into());
+    theme.set_display_font(display_font.into());
+    ui.invoke_apply_theme(dark);
+    ui.set_version(env!("CARGO_PKG_VERSION").into());
+    ui.set_mock(mock);
+
+    app::wire(&ui);
+    ui.show()?;
+
+    // The native window exists once the event loop runs. Then: fetch the HWND
+    // (folder picker owner), apply Mica + the title bar colour, pick the
+    // thumbnail size for this screen and start the library.
+    when_window_ready(ui.as_weak(), 120, move |ui, hwnd| {
+        // Mock mode leaves the window alone unless asked, so it runs before
+        // reel-win is implemented.
+        if hwnd != 0 && (!mock || env_flag("REEL_MOCK_NATIVE").unwrap_or(false)) {
+            match reel_win::apply_window_style(hwnd, dark) {
+                Ok(()) => ui.global::<Theme>().set_mica(env_flag("REEL_MICA").unwrap_or(true)),
+                Err(e) => log::warn!("window style: {e:#}"),
+            }
+        }
+
+        // Explorer caches 256 px thumbnails; on high-DPI screens ask for more
+        // so cropped tiles stay sharp.
+        let thumb_size = if ui.window().scale_factor() > 1.25 { 384 } else { 256 };
+        let events: EventSink = Arc::new(|ev| app::post(move |app| app.on_library_event(ev)));
+        let on_thumb: ThumbSink = Arc::new(|key, result| {
+            let buffer = result.and_then(|rgba| util::to_pixel_buffer(&rgba)).map_err(|e| format!("{e:#}"));
+            app::post(move |app| app.on_thumbnail(key as i64, buffer));
+        });
+        let (backend, startup) = if mock {
+            let count = std::env::var("REEL_MOCK_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(5000);
+            log::info!("mock mode: {count} generated items");
+            Backend::mock(count, thumb_size, events, on_thumb)
+        } else {
+            Backend::real(db_path(), thumb_size, events, on_thumb)
+        };
+        let app = app::App::new(&ui, backend, dark, hwnd);
+        app::install(app.clone());
+        app.apply_startup(startup);
+    });
+
+    slint::run_event_loop()?;
+    ui.hide()?;
+    app::uninstall();
     Ok(())
 }

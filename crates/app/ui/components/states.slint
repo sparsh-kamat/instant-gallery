@@ -1,0 +1,143 @@
+// Full-page states: first scan, empty library, empty view.
+import { Button, ProgressIndicator } from "std-widgets.slint";
+import { Theme, Icon } from "theme.slint";
+
+// Illustration: two overlapping "photo cards" with an accent glyph.
+component Hero inherits Rectangle {
+    in property <string> glyph;
+    width: 120px;
+    height: 96px;
+
+    Rectangle {
+        x: 6px;
+        y: 14px;
+        width: 76px;
+        height: 64px;
+        border-radius: 8px;
+        background: Theme.card;
+        border-width: 1px;
+        border-color: Theme.layer-stroke;
+        transform-rotation: -8deg;
+    }
+
+    Rectangle {
+        x: 34px;
+        y: 8px;
+        width: 80px;
+        height: 68px;
+        border-radius: 8px;
+        background: Theme.accent;
+        drop-shadow-blur: 18px;
+        drop-shadow-offset-y: 6px;
+        drop-shadow-color: #00000040;
+        Icon {
+            glyph: root.glyph;
+            font-size: 30px;
+            color: Theme.accent-text;
+        }
+    }
+}
+
+export component FirstScanState inherits Rectangle {
+    in property <string> progress-text;
+    in property <float> progress: -1;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            Hero {
+                glyph: "\u{E721}";
+            }
+        }
+
+        Text {
+            text: "Finding your photos and videos";
+            font-family: Theme.display-font;
+            font-size: 24px;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                width: min(440px, root.width - 48px);
+                text: "Reel is looking through your Pictures and Videos folders. This takes a moment the first time; after that it opens instantly.";
+                wrap: word-wrap;
+                font-size: 14px;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+            }
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            padding-top: 6px;
+            ProgressIndicator {
+                width: 280px;
+                indeterminate: root.progress < 0;
+                progress: max(0, root.progress);
+            }
+        }
+
+        Text {
+            text: root.progress-text;
+            font-size: 12px;
+            color: Theme.text-tertiary;
+            horizontal-alignment: center;
+        }
+    }
+}
+
+export component EmptyState inherits Rectangle {
+    in property <string> glyph: "\u{EB9F}";
+    in property <string> title;
+    in property <string> body;
+    in property <bool> show-button: true;
+    callback add-folder;
+
+    VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        HorizontalLayout {
+            alignment: center;
+            Hero {
+                glyph: root.glyph;
+            }
+        }
+
+        Text {
+            text: root.title;
+            font-family: Theme.display-font;
+            font-size: 24px;
+            font-weight: 600;
+            color: Theme.text;
+            horizontal-alignment: center;
+        }
+
+        HorizontalLayout {
+            alignment: center;
+            Text {
+                width: min(440px, root.width - 48px);
+                text: root.body;
+                wrap: word-wrap;
+                font-size: 14px;
+                color: Theme.text-secondary;
+                horizontal-alignment: center;
+            }
+        }
+
+        if root.show-button : HorizontalLayout {
+            alignment: center;
+            padding-top: 6px;
+            Button {
+                text: "Add a folder";
+                primary: true;
+                clicked => { root.add-folder(); }
+            }
+        }
+    }
+}

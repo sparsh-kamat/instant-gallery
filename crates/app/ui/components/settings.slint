@@ -1,0 +1,218 @@
+// Settings page, laid out like Windows 11 Settings: section labels and cards.
+import { Button, ComboBox, Slider, ScrollView } from "std-widgets.slint";
+import { Theme, Icon, IconButton } from "theme.slint";
+import { FolderEntry } from "nav.slint";
+
+component SectionLabel inherits Text {
+    font-size: 14px;
+    font-weight: 600;
+    color: Theme.text;
+    height: 40px;
+    vertical-alignment: bottom;
+}
+
+component Card inherits Rectangle {
+    in property <string> glyph;
+    in property <string> title;
+    in property <string> description;
+
+    min-height: 68px;
+    border-radius: 6px;
+    background: Theme.card;
+    border-width: 1px;
+    border-color: Theme.card-stroke;
+
+    HorizontalLayout {
+        padding-left: 18px;
+        padding-right: 18px;
+        padding-top: 12px;
+        padding-bottom: 12px;
+        spacing: 16px;
+        Icon {
+            glyph: root.glyph;
+            font-size: 18px;
+            width: 20px;
+        }
+
+        VerticalLayout {
+            alignment: center;
+            spacing: 2px;
+            horizontal-stretch: 1;
+            Text {
+                text: root.title;
+                font-size: 14px;
+                color: Theme.text;
+            }
+
+            if root.description != "" : Text {
+                text: root.description;
+                font-size: 12px;
+                color: Theme.text-secondary;
+                wrap: word-wrap;
+            }
+        }
+
+        VerticalLayout {
+            alignment: center;
+            @children
+        }
+    }
+}
+
+export component SettingsPage inherits Rectangle {
+    in-out property <int> sort-index;
+    in-out property <float> tile-size;
+    in property <[FolderEntry]> folders;
+    in property <string> version;
+    in property <bool> mock;
+    callback sort-selected(int);
+    callback tile-size-committed(float);
+    callback add-folder;
+    callback remove-folder(int);
+    callback rescan;
+
+    ScrollView {
+        VerticalLayout {
+            padding-left: 36px;
+            padding-right: 36px;
+            padding-top: 28px;
+            padding-bottom: 36px;
+            spacing: 4px;
+            alignment: start;
+
+            Text {
+                text: "Settings";
+                font-family: Theme.display-font;
+                font-size: 28px;
+                font-weight: 600;
+                color: Theme.text;
+            }
+
+            SectionLabel {
+                text: "Library";
+            }
+
+            Card {
+                glyph: "\u{E8B7}";
+                title: "Folders";
+                description: "Reel shows every photo and video in these folders and their subfolders.";
+                Button {
+                    text: "Add folder";
+                    clicked => { root.add-folder(); }
+                }
+            }
+
+            for folder[i] in root.folders : Rectangle {
+                height: 52px;
+                border-radius: 6px;
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.card-stroke;
+                HorizontalLayout {
+                    padding-left: 54px;
+                    padding-right: 10px;
+                    spacing: 12px;
+                    VerticalLayout {
+                        alignment: center;
+                        horizontal-stretch: 1;
+                        Text {
+                            text: folder.path;
+                            font-size: 13px;
+                            color: Theme.text;
+                            overflow: elide;
+                        }
+
+                        Text {
+                            text: folder.count + " items";
+                            font-size: 12px;
+                            color: Theme.text-tertiary;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: "\u{E74D}";
+                            glyph-size: 14px;
+                            label: "Remove " + folder.name;
+                            clicked => { root.remove-folder(i); }
+                        }
+                    }
+                }
+            }
+
+            Card {
+                glyph: "\u{E72C}";
+                title: "Look for changes";
+                description: "Reel checks for new, changed and removed files every time it starts. Press F5 to check now.";
+                Button {
+                    text: "Rescan now";
+                    clicked => { root.rescan(); }
+                }
+            }
+
+            SectionLabel {
+                text: "Timeline";
+            }
+
+            Card {
+                glyph: "\u{E787}";
+                title: "Sort by";
+                description: "Which date places a photo on the timeline.";
+                ComboBox {
+                    width: 180px;
+                    model: ["Date taken", "Date modified"];
+                    current-index <=> root.sort-index;
+                    selected => { root.sort-selected(self.current-index); }
+                }
+            }
+
+            Card {
+                glyph: "\u{E8A9}";
+                title: "Thumbnail size";
+                description: "You can also press + and \u{2212} in the gallery.";
+                HorizontalLayout {
+                    spacing: 8px;
+                    alignment: end;
+                    Icon {
+                        width: 16px;
+                        glyph: "\u{E71F}";
+                        font-size: 12px;
+                        color: Theme.text-secondary;
+                    }
+
+                    Slider {
+                        width: 180px;
+                        minimum: 96;
+                        maximum: 320;
+                        value <=> root.tile-size;
+                        released(v) => { root.tile-size-committed(v); }
+                    }
+
+                    Icon {
+                        width: 20px;
+                        glyph: "\u{E8A3}";
+                        font-size: 16px;
+                        color: Theme.text-secondary;
+                    }
+                }
+            }
+
+            SectionLabel {
+                text: "About";
+            }
+
+            Card {
+                glyph: "\u{E946}";
+                title: "Reel " + root.version + (root.mock ? "  (demo data)" : "");
+                description: "A fast, local, open-source photo and video gallery. No account, no cloud, no telemetry. MIT licensed.";
+            }
+
+            Card {
+                glyph: "\u{E765}";
+                title: "Keyboard shortcuts";
+                description: "Ctrl+1 / 2 / 3: All, Photos, Videos  \u{00B7}  Arrows: move  \u{00B7}  Enter: open  \u{00B7}  Esc: close  \u{00B7}  Delete: Recycle Bin  \u{00B7}  F5: rescan";
+            }
+        }
+    }
+}
