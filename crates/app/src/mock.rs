@@ -1,4 +1,4 @@
-//! Mock mode (`REEL_MOCK=1` or `--mock`): a fake library of a few thousand
+//! Mock mode (`IG_MOCK=1` or `--mock`): a fake library of a few thousand
 //! photos and videos with generated "art" thumbnails, so the UI can be built
 //! and profiled without the real indexer or Windows shell.
 
@@ -10,10 +10,10 @@ use std::time::Duration;
 
 use anyhow::Result;
 use chrono::{Datelike, Local, TimeZone};
-use reel_core::library::LibraryEvent;
-use reel_core::timeline::{Row, Section};
-use reel_core::{Filter, MediaItem, MediaKind, Metadata, SortKey};
-use reel_win::Rgba;
+use gallery_core::library::LibraryEvent;
+use gallery_core::timeline::{Row, Section};
+use gallery_core::{Filter, MediaItem, MediaKind, Metadata, SortKey};
+use gallery_win::Rgba;
 
 use crate::backend::{EventSink, ThumbSink};
 use crate::util::{hsl, mix64, unit};
@@ -21,7 +21,7 @@ use crate::util::{hsl, mix64, unit};
 const YEAR: i64 = 365 * 86_400;
 
 pub fn mock_roots() -> Vec<PathBuf> {
-    vec![PathBuf::from(r"C:\Users\Reel\Pictures"), PathBuf::from(r"C:\Users\Reel\Videos")]
+    vec![PathBuf::from(r"C:\Users\Instant Gallery\Pictures"), PathBuf::from(r"C:\Users\Instant Gallery\Videos")]
 }
 
 /// Aspect ratio (width / height) of a mock item, stable per id.
@@ -108,7 +108,7 @@ struct MockState {
     next_id: i64,
 }
 
-/// Stand-in for `reel_core::library::LibraryHandle`.
+/// Stand-in for `gallery_core::library::LibraryHandle`.
 pub struct MockLibrary {
     state: Arc<Mutex<MockState>>,
     sink: EventSink,
@@ -221,7 +221,7 @@ struct Shared {
     cv: Condvar,
 }
 
-/// Stand-in for `reel_win::ThumbnailService`: a LIFO worker pool that renders
+/// Stand-in for `gallery_win::ThumbnailService`: a LIFO worker pool that renders
 /// gradient "photos" after a small artificial delay.
 pub struct MockThumbs {
     shared: Arc<Shared>,
@@ -360,7 +360,7 @@ pub fn render_art(id: i64, w: u32, h: u32) -> Rgba {
 }
 
 // ---------------------------------------------------------------------------
-// Timeline fallback (same contract as reel_core::timeline, used in mock mode)
+// Timeline fallback (same contract as gallery_core::timeline, used in mock mode)
 
 pub fn group_by_month(items: &[MediaItem], key: SortKey, filter: Filter) -> Vec<Section> {
     let mut v: Vec<(i64, usize)> = items

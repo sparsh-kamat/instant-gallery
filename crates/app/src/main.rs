@@ -1,13 +1,13 @@
 // Hide the console window in release builds.
 #![cfg_attr(not(debug_assertions), windows_subsystem = "windows")]
 
-//! Reel: a fast, local photo and video gallery for Windows.
+//! Instant Gallery: a fast, local photo and video gallery for Windows.
 //!
-//! Run with `--mock` (or `REEL_MOCK=1`) to use generated data instead of the
-//! real library. Other switches: `--dark` / `--light`, `REEL_MOCK_COUNT=50000`,
-//! `REEL_MICA=0` (solid background), `REEL_DB=path\to\library.db`.
-//! Dev aids: `REEL_START_PAGE=settings|photos|videos`, `REEL_OPEN_VIDEO=1`
-//! (open the first video in the viewer), `REEL_MOCK_VIDEO_ERROR=1`.
+//! Run with `--mock` (or `IG_MOCK=1`) to use generated data instead of the
+//! real library. Other switches: `--dark` / `--light`, `IG_MOCK_COUNT=50000`,
+//! `IG_MICA=0` (solid background), `IG_DB=path\to\library.db`.
+//! Dev aids: `IG_START_PAGE=settings|photos|videos`, `IG_OPEN_VIDEO=1`
+//! (open the first video in the viewer), `IG_MOCK_VIDEO_ERROR=1`.
 
 slint::include_modules!();
 
@@ -31,11 +31,11 @@ fn env_flag(name: &str) -> Option<bool> {
 }
 
 fn db_path() -> PathBuf {
-    if let Ok(p) = std::env::var("REEL_DB") {
+    if let Ok(p) = std::env::var("IG_DB") {
         return PathBuf::from(p);
     }
     let base = std::env::var_os("LOCALAPPDATA").map(PathBuf::from).unwrap_or_else(|| PathBuf::from("."));
-    base.join("Reel").join("library.db")
+    base.join("Instant Gallery").join("library.db")
 }
 
 /// Windows 11 ships "Segoe Fluent Icons" and "Segoe UI Variable"; Windows 10
@@ -85,7 +85,7 @@ fn main() -> anyhow::Result<()> {
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
-    let mock = has("--mock") || env_flag("REEL_MOCK").unwrap_or(false);
+    let mock = has("--mock") || env_flag("IG_MOCK").unwrap_or(false);
 
     let ui = AppWindow::new()?;
 
@@ -96,7 +96,7 @@ fn main() -> anyhow::Result<()> {
     } else if mock {
         true
     } else {
-        reel_win::system_prefers_dark()
+        gallery_win::system_prefers_dark()
     };
     let (icon_font, ui_font, display_font) = fonts();
     let theme = ui.global::<Theme>();
@@ -115,10 +115,10 @@ fn main() -> anyhow::Result<()> {
     // thumbnail size for this screen and start the library.
     when_window_ready(ui.as_weak(), 120, move |ui, hwnd| {
         // Mock mode leaves the window alone unless asked, so it runs before
-        // reel-win is implemented.
-        if hwnd != 0 && (!mock || env_flag("REEL_MOCK_NATIVE").unwrap_or(false)) {
-            match reel_win::apply_window_style(hwnd, dark) {
-                Ok(()) => ui.global::<Theme>().set_mica(env_flag("REEL_MICA").unwrap_or(true)),
+        // gallery-win is implemented.
+        if hwnd != 0 && (!mock || env_flag("IG_MOCK_NATIVE").unwrap_or(false)) {
+            match gallery_win::apply_window_style(hwnd, dark) {
+                Ok(()) => ui.global::<Theme>().set_mica(env_flag("IG_MICA").unwrap_or(true)),
                 Err(e) => log::warn!("window style: {e:#}"),
             }
         }
@@ -132,7 +132,7 @@ fn main() -> anyhow::Result<()> {
             app::post(move |app| app.on_thumbnail(key as i64, buffer));
         });
         let (backend, startup) = if mock {
-            let count = std::env::var("REEL_MOCK_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(5000);
+            let count = std::env::var("IG_MOCK_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(5000);
             log::info!("mock mode: {count} generated items");
             Backend::mock(count, thumb_size, events, on_thumb)
         } else {

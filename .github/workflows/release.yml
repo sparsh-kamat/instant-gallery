@@ -20,16 +20,16 @@ jobs:
       - uses: Swatinem/rust-cache@v2
 
       - name: Build release binary
-        run: cargo build --release -p reel --locked
+        run: cargo build --release -p instant-gallery --locked
 
       - name: Package
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
-          $exe = "Reel-$tag-windows-x64.exe"
-          $zip = "Reel-$tag-windows-x64.zip"
-          Copy-Item target/release/reel.exe $exe
-          Compress-Archive -Path target/release/reel.exe, LICENSE, README.md -DestinationPath $zip
+          $exe = "InstantGallery-$tag-windows-x64.exe"
+          $zip = "InstantGallery-$tag-windows-x64.zip"
+          Copy-Item target/release/instant-gallery.exe $exe
+          Compress-Archive -Path target/release/instant-gallery.exe, LICENSE, README.md -DestinationPath $zip
           $lines = foreach ($f in $exe, $zip) {
             $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
             "$h  $f"
@@ -41,6 +41,6 @@ jobs:
         with:
           generate_release_notes: true
           files: |
-            Reel-${{ github.ref_name }}-windows-x64.zip
-            Reel-${{ github.ref_name }}-windows-x64.exe
+            InstantGallery-${{ github.ref_name }}-windows-x64.zip
+            InstantGallery-${{ github.ref_name }}-windows-x64.exe
             SHA256SUMS.txt

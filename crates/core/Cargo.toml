@@ -1,6 +1,6 @@
 [package]
-name = "reel-core"
-description = "Platform-independent core of Reel: media model, folder scan, SQLite index, timeline layout"
+name = "gallery-core"
+description = "Platform-independent core of Instant Gallery: media model, folder scan, SQLite index, timeline layout"
 version.workspace = true
 edition.workspace = true
 license.workspace = true

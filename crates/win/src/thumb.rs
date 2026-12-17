@@ -118,7 +118,7 @@ fn thumbnail_handler_clsid(path: &Path) -> Option<GUID> {
 fn is_photo(path: &Path) -> bool {
     path.extension()
         .and_then(|e| e.to_str())
-        .is_some_and(|e| reel_core::PHOTO_EXTS.iter().any(|p| p.eq_ignore_ascii_case(e)))
+        .is_some_and(|e| gallery_core::PHOTO_EXTS.iter().any(|p| p.eq_ignore_ascii_case(e)))
 }
 
 /// The shell's bitmap as returned (no shrinking, no fallback). Probe/benchmark use.

@@ -1,6 +1,6 @@
-//! Windows integration for Reel.
+//! Windows integration for Instant Gallery.
 //!
-//! Everything that touches COM / Win32 lives here so `reel-core` stays portable.
+//! Everything that touches COM / Win32 lives here so `gallery-core` stays portable.
 //! Every public function initialises COM on the calling thread if needed
 //! (thread-local guard, single-threaded apartment unless the thread is already
 //! MTA; uninitialised again when the thread exits), so callers never have to.
@@ -18,7 +18,7 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
-use reel_core::{MediaKind, Metadata, MetadataProvider};
+use gallery_core::{MediaKind, Metadata, MetadataProvider};
 
 mod com;
 mod player;

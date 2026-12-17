@@ -1,17 +1,17 @@
-//! Read-only benchmark / smoke test of reel-win against real folders.
+//! Read-only benchmark / smoke test of gallery-win against real folders.
 //!
-//! `cargo run -p reel-win --example probe --release -- [out_dir]`
+//! `cargo run -p gallery-win --example probe --release -- [out_dir]`
 //!
 //! Only reads media files; writes a few thumbnails (BMP) into `out_dir`
-//! (default: `%TEMP%\reel-probe-out`).
+//! (default: `%TEMP%\ig-probe-out`).
 
 use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::sync::{mpsc, Mutex};
 use std::time::{Duration, Instant};
 
-use reel_core::{MediaKind, MetadataProvider, PHOTO_EXTS, VIDEO_EXTS};
-use reel_win::*;
+use gallery_core::{MediaKind, MetadataProvider, PHOTO_EXTS, VIDEO_EXTS};
+use gallery_win::*;
 
 fn kind_of(p: &Path) -> Option<MediaKind> {
     let ext = p.extension()?.to_str()?.to_ascii_lowercase();
@@ -118,7 +118,7 @@ fn main() {
     let out_dir = std::env::args()
         .nth(1)
         .map(PathBuf::from)
-        .unwrap_or_else(|| std::env::temp_dir().join("reel-probe-out"));
+        .unwrap_or_else(|| std::env::temp_dir().join("ig-probe-out"));
     std::fs::create_dir_all(&out_dir).expect("creating out dir");
 
     println!("== environment");

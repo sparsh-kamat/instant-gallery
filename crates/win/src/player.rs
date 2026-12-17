@@ -6,7 +6,7 @@
 //! and handed to the app as straight RGBA, so the UI draws the video itself and
 //! can put its own controls on top. Audio goes straight to the default output.
 //!
-//! Threading: every [`VideoPlayer`] owns one thread ("reel-player") that is
+//! Threading: every [`VideoPlayer`] owns one thread ("ig-player") that is
 //! initialised for the multithreaded COM apartment and owns the engine, the
 //! D3D11 device and the textures. The handle's methods only post commands to
 //! that thread, so they never block the UI. Engine notifications arrive on
@@ -114,7 +114,7 @@ impl VideoPlayer {
         let notify_tx = tx.clone();
         let (stopped_tx, stopped) = crossbeam_channel::bounded(1);
         let thread = std::thread::Builder::new()
-            .name("reel-player".into())
+            .name("ig-player".into())
             .spawn(move || player_thread(cfg, notify_tx, rx, sink, stopped_tx))
             .context("spawning the player thread")?;
         Ok(VideoPlayer { tx, shared, thread: Some(thread), stopped })
@@ -1050,7 +1050,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel();
         let tx = Mutex::new(tx);
         let p = VideoPlayer::open(
-            Path::new(r"C:\definitely\not\here\reel-missing.mp4"),
+            Path::new(r"C:\definitely\not\here\ig-missing.mp4"),
             320,
             240,
             false,
@@ -1082,7 +1082,7 @@ mod tests {
         let (tx, rx) = std::sync::mpsc::channel::<()>();
         let tx = Mutex::new(tx);
         let h = holder.clone();
-        let p = VideoPlayer::open(Path::new(r"C:\definitely\not\here\reel-missing.mp4"), 320, 240, false, || {}, move |e| {
+        let p = VideoPlayer::open(Path::new(r"C:\definitely\not\here\ig-missing.mp4"), 320, 240, false, || {}, move |e| {
             if matches!(e, PlayerEvent::Error(_)) {
                 // The app drops its player from the event callback.
                 let taken = h.lock().unwrap().take();

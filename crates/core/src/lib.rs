@@ -1,4 +1,4 @@
-//! Platform-independent core of Reel.
+//! Platform-independent core of Instant Gallery.
 //!
 //! * [`scan`]: fast recursive listing of media files under a set of root folders.
 //! * [`index`]: SQLite cache of everything we know about each file.
@@ -110,7 +110,7 @@ impl MediaItem {
     }
 }
 
-/// Reads [`Metadata`] from a file. Implemented by `reel-win` with the Windows
+/// Reads [`Metadata`] from a file. Implemented by `gallery-win` with the Windows
 /// property system. Must be callable from any thread (it is used from rayon).
 pub trait MetadataProvider: Send + Sync {
     fn read(&self, path: &Path, kind: MediaKind) -> Metadata;

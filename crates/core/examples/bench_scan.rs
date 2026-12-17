@@ -2,7 +2,7 @@
 //! folders: it only lists them. The index lives in a temporary folder.
 //!
 //! ```text
-//! cargo run --release -p reel-core --example bench_scan -- [FOLDER...]
+//! cargo run --release -p gallery-core --example bench_scan -- [FOLDER...]
 //! ```
 //! Without arguments it scans the current user's Pictures and Videos folders.
 
@@ -10,11 +10,11 @@ use std::path::PathBuf;
 use std::sync::Arc;
 use std::time::{Duration, Instant};
 
-use reel_core::index::Index;
-use reel_core::library::{self, LibraryConfig, LibraryEvent};
-use reel_core::scan::scan_roots;
-use reel_core::timeline::{group_by_month, layout_rows};
-use reel_core::{Filter, MediaKind, Metadata, NoMetadata, SortKey};
+use gallery_core::index::Index;
+use gallery_core::library::{self, LibraryConfig, LibraryEvent};
+use gallery_core::scan::scan_roots;
+use gallery_core::timeline::{group_by_month, layout_rows};
+use gallery_core::{Filter, MediaKind, Metadata, NoMetadata, SortKey};
 
 fn ms(d: Duration) -> String {
     format!("{:.1} ms", d.as_secs_f64() * 1000.0)

@@ -1508,6 +1508,31 @@ dependencies = [
 ]
 
 [[package]]
+name = "gallery-core"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "crossbeam-channel",
+ "log",
+ "rayon",
+ "rusqlite",
+ "tempfile",
+]
+
+[[package]]
+name = "gallery-win"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "crossbeam-channel",
+ "gallery-core",
+ "log",
+ "windows 0.101.0",
+ "windows-core 0.101.0",
+]
+
+[[package]]
 name = "gbm"
 version = "0.18.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -2345,6 +2370,22 @@ name = "input-sys"
 version = "1.19.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "36eee07d8e02bd95bf52b2e642cf13d33701b94c6e4b04fbf1d1fb07e9cb19e7"
+
+[[package]]
+name = "instant-gallery"
+version = "0.1.0"
+dependencies = [
+ "anyhow",
+ "chrono",
+ "embed-resource",
+ "env_logger",
+ "gallery-core",
+ "gallery-win",
+ "log",
+ "raw-window-handle",
+ "slint",
+ "slint-build",
+]
 
 [[package]]
 name = "io-lifetimes"
@@ -3752,47 +3793,6 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "580c875845b41ecb1564ad1ae4703044cef774145e3d7a94dc2b3fa7c97868fd"
 dependencies = [
  "bitflags 2.13.2",
-]
-
-[[package]]
-name = "reel"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "embed-resource",
- "env_logger",
- "log",
- "raw-window-handle",
- "reel-core",
- "reel-win",
- "slint",
- "slint-build",
-]
-
-[[package]]
-name = "reel-core"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "chrono",
- "crossbeam-channel",
- "log",
- "rayon",
- "rusqlite",
- "tempfile",
-]
-
-[[package]]
-name = "reel-win"
-version = "0.1.0"
-dependencies = [
- "anyhow",
- "crossbeam-channel",
- "log",
- "reel-core",
- "windows 0.101.0",
- "windows-core 0.101.0",
 ]
 
 [[package]]

@@ -8,8 +8,8 @@ use std::cell::{Cell, RefCell};
 use std::collections::HashMap;
 use std::time::{Duration, Instant};
 
-use reel_core::{MediaItem, MediaKind};
-use reel_win::PlayerEvent;
+use gallery_core::{MediaItem, MediaKind};
+use gallery_win::PlayerEvent;
 use slint::{ComponentHandle, Image, Timer, TimerMode};
 
 use crate::app::{post, with_app, App};
@@ -57,7 +57,7 @@ pub struct VideoCtl {
     looping: Cell<bool>,
     resize_timer: Timer,
     seek_timer: Timer,
-    /// Dev aid (`REEL_OPEN_VIDEO=1`): open the first video once items arrive.
+    /// Dev aid (`IG_OPEN_VIDEO=1`): open the first video once items arrive.
     open_first_pending: Cell<bool>,
 }
 
@@ -97,7 +97,7 @@ impl App {
         self.video.volume.set(volume);
         self.video.muted.set(flag(keys::MUTED));
         self.video.looping.set(flag(keys::LOOP));
-        self.video.open_first_pending.set(std::env::var("REEL_OPEN_VIDEO").is_ok_and(|v| v == "1"));
+        self.video.open_first_pending.set(std::env::var("IG_OPEN_VIDEO").is_ok_and(|v| v == "1"));
         self.sync_video_prefs();
     }
 
@@ -503,7 +503,7 @@ impl App {
         });
     }
 
-    /// Dev aid for screenshots: `REEL_OPEN_VIDEO=1` opens the first video.
+    /// Dev aid for screenshots: `IG_OPEN_VIDEO=1` opens the first video.
     pub fn maybe_open_first_video(&self) {
         if !self.video.open_first_pending.get() {
             return;

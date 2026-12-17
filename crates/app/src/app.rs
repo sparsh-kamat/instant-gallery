@@ -9,8 +9,8 @@ use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
 
-use reel_core::library::LibraryEvent;
-use reel_core::{Filter, MediaItem, MediaKind, SortKey};
+use gallery_core::library::LibraryEvent;
+use gallery_core::{Filter, MediaItem, MediaKind, SortKey};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use crate::backend::{keys, Backend, Platform, Startup};
@@ -156,8 +156,8 @@ impl App {
         self.refresh_counts();
         self.update_status();
         self.update_view_header();
-        // Dev aid for screenshots: REEL_START_PAGE=settings|photos|videos.
-        match std::env::var("REEL_START_PAGE").as_deref() {
+        // Dev aid for screenshots: IG_START_PAGE=settings|photos|videos.
+        match std::env::var("IG_START_PAGE").as_deref() {
             Ok("settings") => self.select_nav(NAV_SETTINGS),
             Ok("photos") => self.select_nav(NAV_PHOTOS),
             Ok("videos") => self.select_nav(NAV_VIDEOS),

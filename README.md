@@ -1,16 +1,16 @@
-# Reel
+# Instant Gallery
 
 A fast, local, open-source photo and video gallery for Windows.
 
 Open it, and every photo and video on your PC is in one timeline. No account, no cloud, no web view.
 
-Reel is an independent project. It is not affiliated with or endorsed by Microsoft.
+Instant Gallery is an independent project. It is not affiliated with or endorsed by Microsoft.
 
-![Reel gallery, dark theme](docs/screenshots/gallery-dark.png)
+![Instant Gallery gallery, dark theme](docs/screenshots/gallery-dark.png)
 
 ## Why
 
-Windows 11 split the Photos app in two. The old app became a bare viewer, and the gallery moved into a web app delivered through OneDrive. Without OneDrive there is no gallery. Reel is a native, local gallery for photos and videos together, with no account and no sign-in.
+Windows 11 split the Photos app in two. The old app became a bare viewer, and the gallery moved into a web app delivered through OneDrive. Without OneDrive there is no gallery. Instant Gallery is a native, local gallery for photos and videos together, with no account and no sign-in.
 
 | | |
 |---|---|
@@ -50,12 +50,12 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 
 ## Privacy
 
-Reel has no account, makes no network requests, and sends no telemetry. The index is stored locally in `%LOCALAPPDATA%\Reel`. Your files are only read, except when you choose Delete, which sends them to the Recycle Bin.
+Instant Gallery has no account, makes no network requests, and sends no telemetry. The index is stored locally in `%LOCALAPPDATA%\Instant Gallery`. Your files are only read, except when you choose Delete, which sends them to the Recycle Bin.
 
 ## Install
 
-1. Download `Reel-vX.Y.Z-windows-x64.zip` from the [Releases page](https://github.com/OWNER/REPO/releases).
-2. Unzip it anywhere and run `reel.exe`.
+1. Download `InstantGallery-vX.Y.Z-windows-x64.zip` from the [Releases page](https://github.com/OWNER/REPO/releases).
+2. Unzip it anywhere and run `instant-gallery.exe`.
 
 Requires Windows 10 or 11, x64.
 
@@ -67,10 +67,10 @@ Requires Windows 10 or 11, x64.
 Requirements: stable Rust with the MSVC toolchain, and Visual Studio Build Tools with the "Desktop development with C++" workload.
 
 ```
-cargo run --release -p reel
+cargo run --release -p instant-gallery
 ```
 
-Tip: if the build fails with path-too-long errors, enable Windows long paths or move the checkout closer to the drive root, and set `CARGO_TARGET_DIR` to a short path such as `C:\t\reel`.
+Tip: if the build fails with path-too-long errors, enable Windows long paths or move the checkout closer to the drive root, and set `CARGO_TARGET_DIR` to a short path such as `C:\t\ig`.
 
 ## Project layout
 
@@ -100,6 +100,6 @@ cargo clippy --workspace --all-targets
 
 ## License
 
-Reel is released under the [MIT License](LICENSE).
+Instant Gallery is released under the [MIT License](LICENSE).
 
-The UI is built with [Slint](https://slint.dev), used under the Slint Royalty-free License 2.0. That license requires one of two attributions: show the `AboutSlint` widget in an About screen reachable from the application, or show the Slint badge on a public web page (preferably where the binaries are downloaded). Reel does the first: Settings has an About section containing the `AboutSlint` widget.
+The UI is built with [Slint](https://slint.dev), used under the Slint Royalty-free License 2.0. That license requires one of two attributions: show the `AboutSlint` widget in an About screen reachable from the application, or show the Slint badge on a public web page (preferably where the binaries are downloaded). Instant Gallery does the first: Settings has an About section containing the `AboutSlint` widget.

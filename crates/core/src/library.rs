@@ -1,9 +1,9 @@
 //! Background library: cache first, then scan, diff and update.
 //!
-//! Threading model: one dedicated thread (`reel-library`) owns the [`Index`]
+//! Threading model: one dedicated thread (`ig-library`) owns the [`Index`]
 //! and the in-memory item list. The [`LibraryHandle`] talks to it over a
 //! channel. Folder listing and metadata reading run on a private rayon pool
-//! (`reel-scan-N`, at most 8 threads) so the library thread stays free to
+//! (`ig-scan-N`, at most 8 threads) so the library thread stays free to
 //! answer commands (settings, forget) and to report progress while a scan is
 //! running.
 
@@ -43,7 +43,7 @@ pub enum LibraryEvent {
 }
 
 pub struct LibraryConfig {
-    /// SQLite file, e.g. %LOCALAPPDATA%\Reel\library.db.
+    /// SQLite file, e.g. %LOCALAPPDATA%\Instant Gallery\library.db.
     pub db_path: PathBuf,
     /// Folders to scan. If the index has a saved `roots` setting, the app
     /// decides which to use; the library just scans what it is given.
@@ -134,7 +134,7 @@ pub fn start(
     let stop = Arc::new(AtomicBool::new(false));
     let stop2 = stop.clone();
     let thread = thread::Builder::new()
-        .name("reel-library".into())
+        .name("ig-library".into())
         .spawn(move || {
             let worker = Worker::new(config, provider, Box::new(on_event), rx, stop2);
             worker.run();
@@ -242,7 +242,7 @@ impl Worker {
         let threads = thread::available_parallelism().map(|n| n.get()).unwrap_or(4).clamp(2, 8);
         let pool = rayon::ThreadPoolBuilder::new()
             .num_threads(threads)
-            .thread_name(|i| format!("reel-scan-{i}"))
+            .thread_name(|i| format!("ig-scan-{i}"))
             .panic_handler(|_| log::error!("library: a scan worker panicked"))
             .build()
             .map_err(|e| log::warn!("library: using the global rayon pool: {e}"))

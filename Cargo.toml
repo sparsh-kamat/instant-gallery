@@ -11,8 +11,8 @@ keywords = ["photos", "gallery", "video", "windows", "slint"]
 categories = ["multimedia", "gui"]
 
 [workspace.dependencies]
-reel-core = { path = "crates/core" }
-reel-win = { path = "crates/win" }
+gallery-core = { path = "crates/core" }
+gallery-win = { path = "crates/win" }
 anyhow = "1.0.105"
 log = "0.4.35"
 rayon = "1.12.0"

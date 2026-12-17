@@ -7,7 +7,7 @@ use std::path::PathBuf;
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 
-use reel_core::{MediaItem, MediaKind, SortKey};
+use gallery_core::{MediaItem, MediaKind, SortKey};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
 use crate::app::{post, App};
@@ -279,7 +279,7 @@ impl App {
                 log::warn!("viewer decode failed for {id}: {e}");
                 if current {
                     ui.set_viewer_loading(false);
-                    ui.set_viewer_error("Reel couldn't open this file. It may be damaged or in a format Windows can't read.".into());
+                    ui.set_viewer_error("Instant Gallery couldn't open this file. It may be damaged or in a format Windows can't read.".into());
                 }
             }
         }

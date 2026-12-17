@@ -12,8 +12,8 @@ use std::path::Path;
 use std::rc::Rc;
 use std::sync::Arc;
 
-use reel_core::timeline::{Row, Section};
-use reel_core::{MediaItem, MediaKind};
+use gallery_core::timeline::{Row, Section};
+use gallery_core::{MediaItem, MediaKind};
 use slint::{Image, Model, ModelNotify, ModelRc, ModelTracker, SharedString, VecModel};
 
 use crate::util;
@@ -324,7 +324,7 @@ impl GridModel {
             has_thumb: cached.is_some(),
             thumb: cached.unwrap_or_default(),
             failed,
-            cloud: failed && reel_win::is_cloud_placeholder(&item.path),
+            cloud: failed && gallery_win::is_cloud_placeholder(&item.path),
             placeholder: util::placeholder_color(item.id, dark),
             is_video: item.kind == MediaKind::Video,
             duration: item.meta.duration_ms.map(util::duration).unwrap_or_default().into(),
@@ -347,7 +347,7 @@ impl GridModel {
             let st = self.st.borrow();
             let Some(&flat) = st.id_to_flat.get(&id) else { return };
             let cloud = image.is_none()
-                && st.flat.get(flat).and_then(|&i| st.items.get(i)).is_some_and(|it| reel_win::is_cloud_placeholder(&it.path));
+                && st.flat.get(flat).and_then(|&i| st.items.get(i)).is_some_and(|it| gallery_win::is_cloud_placeholder(&it.path));
             let Some(&row) = st.flat_row.get(flat) else { return };
             let Some(model) = st.tile_models.get(&row).cloned() else { return };
             let first = match st.rows.get(row) {

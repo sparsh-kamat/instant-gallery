@@ -172,10 +172,10 @@ mod tests {
     #[test]
     #[ignore]
     fn recycle_own_temp_file() {
-        let dir = std::env::temp_dir().join(format!("reel-win-recycle-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("gallery-win-recycle-test-{}", std::process::id()));
         std::fs::create_dir_all(&dir).unwrap();
-        let file = dir.join("reel-recycle-me.txt");
-        std::fs::write(&file, b"reel-win test file, safe to delete").unwrap();
+        let file = dir.join("ig-recycle-me.txt");
+        std::fs::write(&file, b"gallery-win test file, safe to delete").unwrap();
         move_to_recycle_bin(&file).unwrap();
         assert!(!file.exists());
         assert!(move_to_recycle_bin(&file).is_err(), "missing file must be an error");

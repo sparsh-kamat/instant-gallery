@@ -50,7 +50,7 @@ impl Pool {
                 let loader = loader.clone();
                 let on_ready = on_ready.clone();
                 std::thread::Builder::new()
-                    .name(format!("reel-thumb-{i}"))
+                    .name(format!("ig-thumb-{i}"))
                     .spawn(move || worker(&shared, size, &*loader, &*on_ready))
                     .expect("spawning thumbnail worker")
             })

@@ -1,11 +1,11 @@
 //! Read-only smoke test / benchmark of `VideoPlayer` against real videos.
 //!
-//! `cargo run -p reel-win --release --example player_probe -- [out_dir] [extra video paths...]`
+//! `cargo run -p gallery-win --release --example player_probe -- [out_dir] [extra video paths...]`
 //!
 //! SILENT: every player is muted (and its volume set to 0) before playback
 //! starts, and opened without autoplay. No windows are opened. Cloud-only
 //! placeholders are skipped. Only reads media; writes BMP frames to `out_dir`
-//! (default `%TEMP%\reel-player-out`).
+//! (default `%TEMP%\ig-player-out`).
 
 use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, Ordering};
@@ -13,13 +13,13 @@ use std::sync::{Arc, Mutex};
 use std::time::{Duration, Instant};
 
 use crossbeam_channel::{unbounded, Receiver};
-use reel_core::{MediaKind, MetadataProvider};
-use reel_win::*;
+use gallery_core::{MediaKind, MetadataProvider};
+use gallery_win::*;
 
 struct Logger;
 impl log::Log for Logger {
     fn enabled(&self, m: &log::Metadata) -> bool {
-        m.target().starts_with("reel_win")
+        m.target().starts_with("gallery_win")
     }
     fn log(&self, r: &log::Record) {
         if self.enabled(r.metadata()) {
@@ -429,9 +429,9 @@ fn probe_file(label: &str, inf: &Info, max_w: u32, max_h: u32, play: Duration, o
 
 fn main() {
     log::set_logger(&LOGGER).ok();
-    log::set_max_level(if std::env::var_os("REEL_LOG").is_some() { log::LevelFilter::Debug } else { log::LevelFilter::Warn });
+    log::set_max_level(if std::env::var_os("IG_LOG").is_some() { log::LevelFilter::Debug } else { log::LevelFilter::Warn });
     let mut args = std::env::args().skip(1);
-    let out = args.next().map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("reel-player-out"));
+    let out = args.next().map(PathBuf::from).unwrap_or_else(|| std::env::temp_dir().join("ig-player-out"));
     let extra: Vec<PathBuf> = args.map(PathBuf::from).collect();
     std::fs::create_dir_all(&out).expect("out dir");
     unsafe {
@@ -525,7 +525,7 @@ fn main() {
         let d = run.close();
         println!("  drop: {:.1} ms", ms(d));
     }
-    let mut run = Run::open(Path::new(r"C:\nope\missing-reel-test.mp4"), 1280, 720);
+    let mut run = Run::open(Path::new(r"C:\nope\missing-ig-test.mp4"), 1280, 720);
     let r = run.wait_event(0, Duration::from_secs(10), |e| matches!(e, PlayerEvent::Error(_)));
     println!("  missing file: {:?}", r.map(|x| x.1));
     run.close();

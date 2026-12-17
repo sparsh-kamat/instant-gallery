@@ -1,6 +1,6 @@
 #include <winver.h>
 
-1 ICON "../../assets/reel.ico"
+1 ICON "../../assets/instant-gallery.ico"
 
 1 VERSIONINFO
 FILEVERSION 0,1,0,0
@@ -12,11 +12,11 @@ BEGIN
     BEGIN
         BLOCK "040904B0"
         BEGIN
-            VALUE "ProductName", "Reel"
-            VALUE "FileDescription", "Reel photo and video gallery"
-            VALUE "CompanyName", "Reel contributors"
-            VALUE "InternalName", "reel"
-            VALUE "OriginalFilename", "reel.exe"
+            VALUE "ProductName", "Instant Gallery"
+            VALUE "FileDescription", "Instant Gallery photo and video gallery"
+            VALUE "CompanyName", "Instant Gallery contributors"
+            VALUE "InternalName", "instant-gallery"
+            VALUE "OriginalFilename", "instant-gallery.exe"
             VALUE "FileVersion", "0.1.0"
             VALUE "ProductVersion", "0.1.0"
             VALUE "LegalCopyright", "MIT License"

@@ -1,4 +1,4 @@
-// Reel main window.
+// Instant Gallery main window.
 import { ComboBox, Slider, Spinner, Palette } from "std-widgets.slint";
 import { Theme, Icon, IconButton } from "components/theme.slint";
 import { NavPane, FolderEntry } from "components/nav.slint";
@@ -10,7 +10,7 @@ import { SettingsPage } from "components/settings.slint";
 export { Theme, FolderEntry, RowData, TileData, Video }
 
 export component AppWindow inherits Window {
-    title: "Reel";
+    title: "Instant Gallery";
     icon: @image-url("../../../assets/icon-256.png");
     preferred-width: 1280px;
     preferred-height: 800px;
@@ -421,7 +421,7 @@ export component AppWindow inherits Window {
 
                             if !root.settings-open && root.library-state == 2 : EmptyState {
                                 title: "No photos or videos yet";
-                                body: "Reel looks in your Pictures and Videos folders. Add another folder, like a camera backup or an external drive, to see more.";
+                                body: "Instant Gallery looks in your Pictures and Videos folders. Add another folder, like a camera backup or an external drive, to see more.";
                                 add-folder => { root.add-folder(); }
                             }
 

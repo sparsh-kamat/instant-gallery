@@ -1,4 +1,4 @@
-//! The data source behind the UI: the real library (reel-core + reel-win) or
+//! The data source behind the UI: the real library (gallery-core + gallery-win) or
 //! the mock one. Everything the UI needs goes through [`Backend`] (owned by the
 //! UI thread) or [`Platform`] (a `Copy` token usable from worker threads).
 
@@ -7,10 +7,10 @@ use std::path::{Path, PathBuf};
 use std::sync::Arc;
 
 use anyhow::Result;
-use reel_core::library::{LibraryConfig, LibraryEvent, LibraryHandle};
-use reel_core::timeline::{Row, Section};
-use reel_core::{Filter, MediaItem, SortKey};
-use reel_win::{PlayerEvent, Rgba, ThumbnailService, VideoPlayer};
+use gallery_core::library::{LibraryConfig, LibraryEvent, LibraryHandle};
+use gallery_core::timeline::{Row, Section};
+use gallery_core::{Filter, MediaItem, SortKey};
+use gallery_win::{PlayerEvent, Rgba, ThumbnailService, VideoPlayer};
 
 use crate::mock::{self, MockLibrary, MockThumbs};
 use crate::mock_player::{MockPlayer, MockVideo};
@@ -55,7 +55,7 @@ impl Backend {
             }
         }
         let mut settings = HashMap::new();
-        match reel_core::index::Index::open(&db_path) {
+        match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
                     [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP]
@@ -73,10 +73,10 @@ impl Backend {
         }
         let mut roots = settings.get(keys::ROOTS).map(|s| parse_roots(s)).unwrap_or_default();
         if roots.is_empty() {
-            roots = reel_win::default_media_folders();
+            roots = gallery_win::default_media_folders();
         }
         let config = LibraryConfig { db_path, roots: roots.clone() };
-        let library = reel_core::library::start(config, Arc::new(reel_win::ShellMetadata), move |ev| events(ev));
+        let library = gallery_core::library::start(config, Arc::new(gallery_win::ShellMetadata), move |ev| events(ev));
         let thumbs = ThumbnailService::new(thumb_size, move |key, result| on_thumb(key, result));
         (Backend::Real { library, thumbs }, Startup { settings, roots })
     }
@@ -147,14 +147,14 @@ impl Backend {
 
     pub fn group_by_month(&self, items: &[MediaItem], key: SortKey, filter: Filter) -> Vec<Section> {
         match self {
-            Backend::Real { .. } => reel_core::timeline::group_by_month(items, key, filter),
+            Backend::Real { .. } => gallery_core::timeline::group_by_month(items, key, filter),
             Backend::Mock { .. } => mock::group_by_month(items, key, filter),
         }
     }
 
     pub fn layout_rows(&self, sections: &[Section], columns: usize) -> Vec<Row> {
         match self {
-            Backend::Real { .. } => reel_core::timeline::layout_rows(sections, columns),
+            Backend::Real { .. } => gallery_core::timeline::layout_rows(sections, columns),
             Backend::Mock { .. } => mock::layout_rows(sections, columns),
         }
     }
@@ -171,7 +171,7 @@ impl Platform {
     /// Full-quality image for the viewer, fitted to `max_w` x `max_h`.
     pub fn decode(self, id: i64, path: &Path, max_w: u32, max_h: u32) -> Result<Rgba> {
         match self {
-            Platform::Real => reel_win::decode_image(path, max_w, max_h),
+            Platform::Real => gallery_win::decode_image(path, max_w, max_h),
             Platform::Mock => mock::decode(id, max_w, max_h),
         }
     }
@@ -179,35 +179,35 @@ impl Platform {
     /// A large frame of a video for the viewer.
     pub fn video_frame(self, id: i64, path: &Path, size: u32) -> Result<Rgba> {
         match self {
-            Platform::Real => reel_win::shell_thumbnail(path, size),
+            Platform::Real => gallery_win::shell_thumbnail(path, size),
             Platform::Mock => mock::decode(id, size, size),
         }
     }
 
     pub fn open_with_default(self, path: &Path) -> Result<()> {
         match self {
-            Platform::Real => reel_win::open_with_default(path),
+            Platform::Real => gallery_win::open_with_default(path),
             Platform::Mock => mock::log_action("open", path),
         }
     }
 
     pub fn reveal(self, path: &Path) -> Result<()> {
         match self {
-            Platform::Real => reel_win::reveal_in_explorer(path),
+            Platform::Real => gallery_win::reveal_in_explorer(path),
             Platform::Mock => mock::log_action("reveal", path),
         }
     }
 
     pub fn recycle(self, path: &Path) -> Result<()> {
         match self {
-            Platform::Real => reel_win::move_to_recycle_bin(path),
+            Platform::Real => gallery_win::move_to_recycle_bin(path),
             Platform::Mock => mock::log_action("recycle", path),
         }
     }
 
     pub fn pick_folder(self, owner: isize, existing: &[PathBuf]) -> Option<PathBuf> {
         match self {
-            Platform::Real => reel_win::pick_folder(owner),
+            Platform::Real => gallery_win::pick_folder(owner),
             Platform::Mock => mock::pick_folder(existing),
         }
     }
@@ -233,7 +233,7 @@ impl Platform {
                     width: item.meta.width.unwrap_or(1920),
                     height: item.meta.height.unwrap_or(1080),
                     duration_ms: item.meta.duration_ms.unwrap_or(30_000),
-                    fail: std::env::var("REEL_MOCK_VIDEO_ERROR").is_ok_and(|v| v == "1"),
+                    fail: std::env::var("IG_MOCK_VIDEO_ERROR").is_ok_and(|v| v == "1"),
                 };
                 Ok(Player::Mock(MockPlayer::open(video, max_w, max_h, autoplay, on_frame_ready, on_event)))
             }

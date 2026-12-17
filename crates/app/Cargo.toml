@@ -1,6 +1,6 @@
 [package]
-name = "reel"
-description = "Reel: a fast, local, open-source photo and video gallery for Windows"
+name = "instant-gallery"
+description = "Instant Gallery: a fast, local, open-source photo and video gallery for Windows"
 version.workspace = true
 edition.workspace = true
 license.workspace = true
@@ -9,12 +9,12 @@ keywords.workspace = true
 categories.workspace = true
 
 [[bin]]
-name = "reel"
+name = "instant-gallery"
 path = "src/main.rs"
 
 [dependencies]
-reel-core.workspace = true
-reel-win.workspace = true
+gallery-core.workspace = true
+gallery-win.workspace = true
 anyhow.workspace = true
 log.workspace = true
 chrono.workspace = true

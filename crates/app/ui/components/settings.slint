@@ -95,7 +95,7 @@ export component SettingsPage inherits Rectangle {
             Card {
                 glyph: "\u{E8B7}";
                 title: "Folders";
-                description: "Reel shows every photo and video in these folders and their subfolders.";
+                description: "Instant Gallery shows every photo and video in these folders and their subfolders.";
                 Button {
                     text: "Add folder";
                     clicked => { root.add-folder(); }
@@ -144,7 +144,7 @@ export component SettingsPage inherits Rectangle {
             Card {
                 glyph: "\u{E72C}";
                 title: "Look for changes";
-                description: "Reel checks for new, changed and removed files every time it starts. Press F5 to check now.";
+                description: "Instant Gallery checks for new, changed and removed files every time it starts. Press F5 to check now.";
                 Button {
                     text: "Rescan now";
                     clicked => { root.rescan(); }
@@ -204,7 +204,7 @@ export component SettingsPage inherits Rectangle {
 
             Card {
                 glyph: "\u{E946}";
-                title: "Reel " + root.version + (root.mock ? "  (demo data)" : "");
+                title: "Instant Gallery " + root.version + (root.mock ? "  (demo data)" : "");
                 description: "A fast, local, open-source photo and video gallery. No account, no cloud, no telemetry. MIT licensed.";
             }
 

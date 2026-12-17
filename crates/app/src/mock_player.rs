@@ -1,4 +1,4 @@
-//! Mock video player for mock mode: honours the `reel_win::VideoPlayer`
+//! Mock video player for mock mode: honours the `gallery_win::VideoPlayer`
 //! contract (events, "latest wins" frame slot, play / pause / seek / loop /
 //! resize) with a thread that draws an animated test pattern at ~30 fps.
 //!
@@ -10,7 +10,7 @@ use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::{self, JoinHandle};
 use std::time::{Duration, Instant};
 
-use reel_win::{PlayerEvent, Rgba};
+use gallery_win::{PlayerEvent, Rgba};
 
 use crate::util::{hsl, mix64, unit};
 
@@ -190,7 +190,7 @@ fn run(
         }
     }
     if video.fail {
-        on_event(PlayerEvent::Error("This video uses a format Reel can't play (mock error).".into()));
+        on_event(PlayerEvent::Error("This video uses a format Instant Gallery can't play (mock error).".into()));
         return;
     }
     let duration = video.duration_ms.max(1);

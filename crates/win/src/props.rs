@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use anyhow::Result;
-use reel_core::{MediaKind, Metadata};
+use gallery_core::{MediaKind, Metadata};
 use windows::Win32::Foundation::PROPERTYKEY;
 use windows::Win32::Storage::EnhancedStorage::{
     PKEY_Image_HorizontalSize, PKEY_Image_VerticalSize, PKEY_Media_DateEncoded, PKEY_Media_Duration,

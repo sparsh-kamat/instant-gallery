@@ -3,7 +3,7 @@
 use std::path::Path;
 
 use chrono::{Local, TimeZone};
-use reel_win::Rgba;
+use gallery_win::Rgba;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
 /// `12345` -> `"12,345"`.

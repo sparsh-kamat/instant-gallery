@@ -1,4 +1,4 @@
-# Reel (working name): a fast, local, open-source gallery for Windows
+# Instant Gallery (working name): a fast, local, open-source gallery for Windows
 
 ## The problem
 Windows 11 split Photos in two (late 2026): the old app is now a bare viewer, and the
