@@ -1,0 +1,22 @@
+[package]
+name = "reel"
+description = "Reel: a fast, local, open-source photo and video gallery for Windows"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+
+[[bin]]
+name = "reel"
+path = "src/main.rs"
+
+[dependencies]
+reel-core.workspace = true
+reel-win.workspace = true
+anyhow.workspace = true
+log.workspace = true
+chrono.workspace = true
+slint = { version = "1.19.1", features = ["raw-window-handle-06"] }
+env_logger = "0.11.13"
+
+[build-dependencies]
+slint-build = "1.19.1"
