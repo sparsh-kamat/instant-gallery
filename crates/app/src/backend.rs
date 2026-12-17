@@ -10,9 +10,10 @@ use anyhow::Result;
 use reel_core::library::{LibraryConfig, LibraryEvent, LibraryHandle};
 use reel_core::timeline::{Row, Section};
 use reel_core::{Filter, MediaItem, SortKey};
-use reel_win::{Rgba, ThumbnailService};
+use reel_win::{PlayerEvent, Rgba, ThumbnailService, VideoPlayer};
 
 use crate::mock::{self, MockLibrary, MockThumbs};
+use crate::mock_player::{MockPlayer, MockVideo};
 
 /// Receives library events on a background thread.
 pub type EventSink = Arc<dyn Fn(LibraryEvent) + Send + Sync>;
@@ -26,6 +27,10 @@ pub mod keys {
     pub const NAV_COLLAPSED: &str = "nav_collapsed";
     /// Written by `LibraryHandle::set_roots` (newline-separated paths).
     pub const ROOTS: &str = "roots";
+    /// Video playback: volume 0..1, mute and loop.
+    pub const VOLUME: &str = "volume";
+    pub const MUTED: &str = "muted";
+    pub const LOOP: &str = "loop";
 }
 
 /// What the app knows before the first event arrives.
@@ -52,7 +57,9 @@ impl Backend {
         let mut settings = HashMap::new();
         match reel_core::index::Index::open(&db_path) {
             Ok(index) => {
-                for key in [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS] {
+                for key in
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP]
+                {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {
                             settings.insert(key.to_string(), v);
@@ -203,6 +210,90 @@ impl Platform {
             Platform::Real => reel_win::pick_folder(owner),
             Platform::Mock => mock::pick_folder(existing),
         }
+    }
+
+    /// Start playing `item` in the app, frames fitted to `max_w` x `max_h`
+    /// physical pixels. Callbacks arrive on a player thread.
+    pub fn open_player(
+        self,
+        item: &MediaItem,
+        max_w: u32,
+        max_h: u32,
+        autoplay: bool,
+        on_frame_ready: impl Fn() + Send + Sync + 'static,
+        on_event: impl Fn(PlayerEvent) + Send + Sync + 'static,
+    ) -> Result<Player> {
+        match self {
+            Platform::Real => {
+                VideoPlayer::open(&item.path, max_w, max_h, autoplay, on_frame_ready, on_event).map(Player::Real)
+            }
+            Platform::Mock => {
+                let video = MockVideo {
+                    id: item.id,
+                    width: item.meta.width.unwrap_or(1920),
+                    height: item.meta.height.unwrap_or(1080),
+                    duration_ms: item.meta.duration_ms.unwrap_or(30_000),
+                    fail: std::env::var("REEL_MOCK_VIDEO_ERROR").is_ok_and(|v| v == "1"),
+                };
+                Ok(Player::Mock(MockPlayer::open(video, max_w, max_h, autoplay, on_frame_ready, on_event)))
+            }
+        }
+    }
+}
+
+/// An in-app video player: Media Foundation, or the mock test pattern.
+/// Dropping it stops playback (and audio) and joins its thread.
+pub enum Player {
+    Real(VideoPlayer),
+    Mock(MockPlayer),
+}
+
+macro_rules! dispatch {
+    ($self:ident, $p:ident => $e:expr) => {
+        match $self {
+            Player::Real($p) => $e,
+            Player::Mock($p) => $e,
+        }
+    };
+}
+
+impl Player {
+    /// The newest frame not yet taken, if any.
+    pub fn take_frame(&self) -> Option<Rgba> {
+        dispatch!(self, p => p.take_frame())
+    }
+
+    pub fn play(&self) {
+        dispatch!(self, p => p.play())
+    }
+
+    pub fn pause(&self) {
+        dispatch!(self, p => p.pause())
+    }
+
+    #[allow(dead_code)] // the app tracks state from events; kept for completeness
+    pub fn is_playing(&self) -> bool {
+        dispatch!(self, p => p.is_playing())
+    }
+
+    pub fn seek(&self, position_ms: u64) {
+        dispatch!(self, p => p.seek(position_ms))
+    }
+
+    pub fn set_volume(&self, volume: f32) {
+        dispatch!(self, p => p.set_volume(volume))
+    }
+
+    pub fn set_muted(&self, muted: bool) {
+        dispatch!(self, p => p.set_muted(muted))
+    }
+
+    pub fn set_looping(&self, looping: bool) {
+        dispatch!(self, p => p.set_looping(looping))
+    }
+
+    pub fn set_output_size(&self, max_w: u32, max_h: u32) {
+        dispatch!(self, p => p.set_output_size(max_w, max_h))
     }
 }
 

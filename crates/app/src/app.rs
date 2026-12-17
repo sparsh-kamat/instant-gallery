@@ -15,8 +15,9 @@ use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffe
 
 use crate::backend::{keys, Backend, Platform, Startup};
 use crate::grid::{GridModel, Nav, ThumbCache};
+use crate::video::VideoCtl;
 use crate::viewer::{DecodeWorker, ViewerState};
-use crate::{util, AppWindow, FolderEntry};
+use crate::{util, AppWindow, FolderEntry, Video};
 
 thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -83,6 +84,7 @@ pub struct App {
     pub thumbs: Rc<RefCell<ThumbCache>>,
     pub viewer: RefCell<ViewerState>,
     pub decoder: DecodeWorker,
+    pub video: VideoCtl,
     all_items: RefCell<Arc<Vec<MediaItem>>>,
     roots: RefCell<Vec<PathBuf>>,
     view: Cell<View>,
@@ -112,6 +114,7 @@ impl App {
             grid,
             thumbs,
             viewer: RefCell::new(ViewerState::default()),
+            video: VideoCtl::default(),
             all_items: RefCell::new(Arc::new(Vec::new())),
             roots: RefCell::new(Vec::new()),
             view: Cell::new(View::All),
@@ -147,6 +150,7 @@ impl App {
         let columns = ui.get_columns().max(1) as usize;
         self.columns.set(columns);
         self.grid.relayout(columns, &|s, c| self.backend.layout_rows(s, c));
+        self.load_video_prefs(&startup.settings);
         *self.roots.borrow_mut() = startup.roots;
         self.scanning.set(true);
         self.refresh_counts();
@@ -172,6 +176,7 @@ impl App {
                 self.refresh_counts();
                 self.regroup(true);
                 self.update_status();
+                self.maybe_open_first_video();
             }
             LibraryEvent::Progress { done, total } => {
                 self.scanning.set(true);
@@ -629,4 +634,17 @@ pub fn wire(ui: &AppWindow) {
     ui.on_viewer_delete(|| with_app(|a| a.viewer_delete()));
     ui.on_viewer_play(|| with_app(|a| a.viewer_play()));
     ui.on_dismiss_error(|| with_app(|a| a.dismiss_error()));
+
+    let video = ui.global::<Video>();
+    video.on_toggle_play(|| with_app(|a| a.video_toggle()));
+    video.on_replay(|| with_app(|a| a.video_replay()));
+    video.on_scrub(|f, done| with_app(|a| a.video_scrub(f, done)));
+    video.on_seek_by(|ms| with_app(|a| a.video_seek_by(ms)));
+    video.on_seek_fraction(|f| with_app(|a| a.video_seek_fraction(f)));
+    video.on_set_volume(|v, done| with_app(|a| a.video_set_volume(v, done)));
+    video.on_volume_step(|d| with_app(|a| a.video_volume_step(d)));
+    video.on_toggle_mute(|| with_app(|a| a.video_toggle_mute()));
+    video.on_toggle_loop(|| with_app(|a| a.video_toggle_loop()));
+    video.on_toggle_fullscreen(|| with_app(|a| a.toggle_fullscreen()));
+    video.on_resized(|| with_app(|a| a.video_resized()));
 }

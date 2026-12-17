@@ -1,5 +1,6 @@
 //! Full-window viewer: shows the thumbnail at once, swaps in a full-quality
-//! decode from a background worker, and preloads the neighbours.
+//! decode from a background worker, and preloads the neighbours. Videos play
+//! in place (see `video.rs`); their decoded frame is the poster.
 
 use std::collections::{HashMap, HashSet, VecDeque};
 use std::path::PathBuf;
@@ -38,6 +39,11 @@ impl ViewerState {
                 self.full.remove(&old);
             }
         }
+    }
+
+    /// The full-size still of `id` (a video's poster frame), if decoded.
+    pub fn poster(&self, id: i64) -> Option<Image> {
+        self.full.get(&id).cloned()
     }
 
     fn clear(&mut self) {
@@ -200,6 +206,13 @@ impl App {
         if !jobs.is_empty() {
             self.decoder.submit(jobs);
         }
+
+        // Videos play in the viewer; stepping away drops the old player.
+        if video {
+            self.start_video(&item);
+        } else {
+            self.stop_video();
+        }
     }
 
     pub fn viewer_step(&self, delta: i32) {
@@ -225,6 +238,8 @@ impl App {
     }
 
     pub fn close_viewer(&self) {
+        self.stop_video();
+        self.set_fullscreen(false);
         let flat = {
             let mut v = self.viewer.borrow_mut();
             v.open = false;
@@ -254,7 +269,8 @@ impl App {
             Ok(buffer) => {
                 let img = Image::from_rgba8(buffer);
                 self.viewer.borrow_mut().remember(id, img.clone());
-                if current {
+                // A video's poster never replaces live frames.
+                if current && !self.video_showing_frames(id) {
                     ui.set_viewer_image(img);
                     ui.set_viewer_loading(false);
                 }
@@ -277,8 +293,10 @@ impl App {
         self.grid.item_at(v.flat).filter(|it| it.id == v.id)
     }
 
+    /// "Open with default app" (also the fallback when in-app playback fails).
     pub fn viewer_play(&self) {
         let Some(item) = self.current_item() else { return };
+        self.video_pause();
         let platform = self.platform;
         thread::spawn(move || {
             if let Err(e) = platform.open_with_default(&item.path) {
@@ -302,6 +320,8 @@ impl App {
     /// The user confirmed the delete flyout.
     pub fn viewer_delete(&self) {
         let Some(item) = self.current_item() else { return };
+        // The player holds the file open; let go of it before recycling.
+        self.stop_video_of(item.id);
         let platform = self.platform;
         thread::spawn(move || {
             let result = platform.recycle(&item.path).map_err(|e| format!("{e:#}"));

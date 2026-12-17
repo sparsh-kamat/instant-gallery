@@ -6,6 +6,8 @@
 //! Run with `--mock` (or `REEL_MOCK=1`) to use generated data instead of the
 //! real library. Other switches: `--dark` / `--light`, `REEL_MOCK_COUNT=50000`,
 //! `REEL_MICA=0` (solid background), `REEL_DB=path\to\library.db`.
+//! Dev aids: `REEL_START_PAGE=settings|photos|videos`, `REEL_OPEN_VIDEO=1`
+//! (open the first video in the viewer), `REEL_MOCK_VIDEO_ERROR=1`.
 
 slint::include_modules!();
 
@@ -13,7 +15,9 @@ mod app;
 mod backend;
 mod grid;
 mod mock;
+mod mock_player;
 mod util;
+mod video;
 mod viewer;
 
 use std::path::PathBuf;

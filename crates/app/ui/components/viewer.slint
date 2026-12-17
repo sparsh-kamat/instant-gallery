@@ -1,12 +1,57 @@
 // Full-window viewer layer. Always dark, whatever the app theme, so photos
-// are judged against neutral black.
+// are judged against neutral black. Videos play right here: the picture is
+// the live frame and the transport controls float on top of it.
 import { Button, Spinner } from "std-widgets.slint";
 import { Theme, Icon, IconButton, ToolbarButton } from "theme.slint";
+
+// Playback state and commands, shared with Rust (src/video.rs).
+export global Video {
+    // A player exists for the video on screen.
+    in-out property <bool> active;
+    // The first frame replaced the poster.
+    in-out property <bool> started;
+    in-out property <bool> playing;
+    in-out property <bool> ended;
+    in-out property <bool> buffering;
+    // Non-empty when the video can't be played.
+    in-out property <string> error;
+    in-out property <int> position-ms;
+    in-out property <int> duration-ms;
+    in-out property <float> volume: 1;
+    in-out property <bool> muted;
+    in-out property <bool> looping;
+    in-out property <bool> fullscreen;
+
+    callback toggle-play;
+    callback replay;
+    // Seek bar: fraction of the duration; true when the drag ends.
+    callback scrub(float, bool);
+    callback seek-by(int);
+    callback seek-fraction(float);
+    // Volume slider: 0..1; true when the drag ends.
+    callback set-volume(float, bool);
+    callback volume-step(float);
+    callback toggle-mute;
+    callback toggle-loop;
+    callback toggle-fullscreen;
+    callback resized;
+
+    // "1:05", or "1:02:05" past an hour.
+    public pure function format-time(ms: int) -> string {
+        let secs = floor(max(0, ms) / 1000);
+        let h = floor(secs / 3600);
+        let m = mod(floor(secs / 60), 60);
+        let s = mod(secs, 60);
+        let ss = (s < 10 ? "0" : "") + s;
+        h > 0 ? ("" + h + ":" + (m < 10 ? "0" : "") + m + ":" + ss) : ("" + m + ":" + ss)
+    }
+}
 
 component NavArrow inherits Rectangle {
     in property <string> glyph;
     in property <bool> available;
     in property <bool> reveal;
+    in property <bool> suppressed;
     callback clicked;
 
     width: 44px;
@@ -16,6 +61,7 @@ component NavArrow inherits Rectangle {
     border-width: 1px;
     border-color: #ffffff1f;
     opacity: root.available && (root.reveal || ta.has-hover) ? 1 : 0;
+    visible: !root.suppressed;
     animate opacity { duration: 150ms; }
     accessible-role: button;
     accessible-label: root.glyph == "\u{E76B}" ? "Previous" : "Next";
@@ -28,6 +74,267 @@ component NavArrow inherits Rectangle {
 
     ta := TouchArea {
         enabled: root.available;
+        clicked => { root.clicked(); }
+    }
+}
+
+// A label that appears above a control after hovering for a moment.
+component Tip inherits Rectangle {
+    in property <string> text;
+    // -1: align to the left edge of the owner, 0: centre, 1: right edge.
+    in property <int> align;
+    in property <length> owner-width;
+
+    width: tip-text.preferred-width + 16px;
+    height: 26px;
+    x: root.align < 0 ? 0 : root.align > 0 ? root.owner-width - self.width : (root.owner-width - self.width) / 2;
+    y: -self.height - 8px;
+    border-radius: 4px;
+    background: #2b2b2bf7;
+    border-width: 1px;
+    border-color: #ffffff1f;
+    drop-shadow-blur: 8px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: #00000066;
+
+    tip-text := Text {
+        text: root.text;
+        color: white;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}
+
+// Transport button: borderless, white glyph, accent when toggled on.
+component MediaButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    in property <length> glyph-size: 16px;
+    in property <bool> checked;
+    in property <int> tip-align;
+    callback clicked;
+
+    property <bool> tip-ready;
+
+    width: 40px;
+    height: 40px;
+    border-radius: 4px;
+    background: ta.pressed ? #ffffff0f : ta.has-hover ? #ffffff1a : transparent;
+    animate background { duration: 83ms; }
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Icon {
+        glyph: root.glyph;
+        font-size: root.glyph-size;
+        color: root.checked ? Theme.accent : white;
+        opacity: ta.pressed ? 0.75 : 1;
+    }
+
+    // "On" indicator, like the Media Player toggles.
+    Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 7px;
+        width: 4px;
+        height: 4px;
+        border-radius: 2px;
+        background: Theme.accent;
+        visible: root.checked;
+    }
+
+    Timer {
+        interval: 700ms;
+        running: ta.has-hover && !root.tip-ready;
+        triggered => { root.tip-ready = true; }
+    }
+
+    if root.tip-ready && ta.has-hover && !ta.pressed : Tip {
+        text: root.label;
+        align: root.tip-align;
+        owner-width: root.width;
+    }
+
+    ta := TouchArea {
+        changed has-hover => {
+            if !self.has-hover {
+                root.tip-ready = false;
+            }
+        }
+        clicked => { root.clicked(); }
+    }
+}
+
+// The round play / pause button in the middle of the controls.
+component PlayButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> label;
+    callback clicked;
+
+    width: 48px;
+    height: 48px;
+    border-radius: 24px;
+    background: ta.pressed ? #ffffffb3 : ta.has-hover ? #ffffffe6 : #fffffff5;
+    animate background { duration: 83ms; }
+    drop-shadow-blur: 12px;
+    drop-shadow-color: #00000066;
+    accessible-role: button;
+    accessible-label: root.label;
+    accessible-action-default => { root.clicked(); }
+
+    Icon {
+        glyph: root.glyph;
+        font-size: 18px;
+        color: #000000;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
+// Thin slider for media: the track thickens on hover and the thumb shows.
+// Clicking jumps; dragging scrubs. With `duration-ms` set, a bubble shows
+// the time under the pointer.
+component MediaSlider inherits Rectangle {
+    in property <float> value;
+    in property <int> duration-ms: -1;
+    in property <string> label;
+    out property <bool> dragging: ta.pressed;
+    out property <float> drag-value;
+    callback scrub(float, bool);
+
+    property <float> shown: ta.pressed ? root.drag-value : clamp(root.value, 0, 1);
+    property <bool> active: ta.has-hover || ta.pressed;
+    property <float> hover-value: clamp(ta.mouse-x / max(1px, root.width), 0, 1);
+    property <bool> timed: root.duration-ms >= 0;
+
+    height: 24px;
+    accessible-role: slider;
+    accessible-label: root.label;
+
+    rail := Rectangle {
+        x: 0;
+        y: (parent.height - self.height) / 2;
+        width: parent.width;
+        height: root.active ? 6px : 4px;
+        animate height { duration: 120ms; easing: ease-out; }
+        border-radius: self.height / 2;
+        background: #ffffff3d;
+
+        // Where a click would land.
+        if root.timed && ta.has-hover && !ta.pressed : Rectangle {
+            x: 0;
+            width: parent.width * root.hover-value;
+            border-radius: parent.border-radius;
+            background: #ffffff2e;
+        }
+
+        Rectangle {
+            x: 0;
+            width: parent.width * root.shown;
+            border-radius: parent.border-radius;
+            background: Theme.accent;
+        }
+    }
+
+    Rectangle {
+        width: 16px;
+        height: 16px;
+        x: parent.width * root.shown - self.width / 2;
+        y: (parent.height - self.height) / 2;
+        border-radius: 8px;
+        background: #f2f2f2;
+        drop-shadow-blur: 4px;
+        drop-shadow-color: #00000080;
+        opacity: root.active ? 1 : 0;
+        animate opacity { duration: 120ms; }
+        Rectangle {
+            width: ta.pressed ? 6px : 8px;
+            height: self.width;
+            border-radius: self.width / 2;
+            background: Theme.accent;
+            animate width { duration: 83ms; }
+        }
+    }
+
+    if root.timed && root.active : bubble := Rectangle {
+        property <float> at: ta.pressed ? root.drag-value : root.hover-value;
+        width: bubble-text.preferred-width + 16px;
+        height: 26px;
+        x: clamp(root.width * self.at - self.width / 2, 0, max(0, root.width - self.width));
+        y: -self.height - 4px;
+        border-radius: 4px;
+        background: #2b2b2bf7;
+        border-width: 1px;
+        border-color: #ffffff1f;
+        bubble-text := Text {
+            text: Video.format-time(bubble.at * root.duration-ms);
+            color: white;
+            font-size: 12px;
+            horizontal-alignment: center;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                root.drag-value = clamp(self.mouse-x / max(1px, root.width), 0, 1);
+                root.scrub(root.drag-value, false);
+            } else if e.button == PointerEventButton.left && e.kind == PointerEventKind.up {
+                root.scrub(root.drag-value, true);
+            } else if e.kind == PointerEventKind.cancel {
+                root.scrub(root.drag-value, true);
+            }
+        }
+        moved => {
+            if self.pressed {
+                root.drag-value = clamp(self.mouse-x / max(1px, root.width), 0, 1);
+                root.scrub(root.drag-value, false);
+            }
+        }
+    }
+}
+
+// Text button for the error card.
+component PillButton inherits Rectangle {
+    in property <string> glyph;
+    in property <string> text;
+    callback clicked;
+
+    height: 34px;
+    width: pill-row.preferred-width;
+    border-radius: 4px;
+    background: ta.pressed ? #ffffff14 : ta.has-hover ? #ffffff29 : #ffffff1f;
+    border-width: 1px;
+    border-color: #ffffff1f;
+    animate background { duration: 83ms; }
+    accessible-role: button;
+    accessible-label: root.text;
+    accessible-action-default => { root.clicked(); }
+
+    pill-row := HorizontalLayout {
+        padding-left: 12px;
+        padding-right: 14px;
+        spacing: 8px;
+        Icon {
+            glyph: root.glyph;
+            color: white;
+            width: 16px;
+        }
+
+        Text {
+            text: root.text;
+            color: white;
+            font-size: 13px;
+            vertical-alignment: center;
+        }
+    }
+
+    ta := TouchArea {
         clicked => { root.clicked(); }
     }
 }
@@ -49,22 +356,110 @@ export component Viewer inherits Rectangle {
     callback step(int);
     callback reveal;
     callback delete-confirmed;
+    // Open the file in the default app (secondary action for videos).
     callback play;
 
     public function ask-delete() {
         confirm.show();
     }
 
-    property <length> bar-height: 56px;
-    property <bool> chrome-visible: hover-area.has-hover;
+    // Bring the chrome back and restart the auto-hide countdown
+    // (mouse movement, keys).
+    public function poke() {
+        root.idle = false;
+        if root.is-video && Video.playing {
+            idle-timer.start();
+            idle-timer.restart();
+        }
+    }
 
-    background: #0b0b0b;
+    // Play / pause with a short glyph in the middle (click, Space, K).
+    public function toggle-play() {
+        if !root.video-ui {
+            return;
+        }
+        root.flash-glyph = Video.playing && !Video.ended ? "\u{E769}" : "\u{E768}";
+        root.flash = true;
+        flash-timer.start();
+        flash-timer.restart();
+        Video.toggle-play();
+    }
+
+    property <length> bar-height: 56px;
+    // No mouse movement for a while.
+    property <bool> idle;
+    property <bool> flash;
+    property <string> flash-glyph: "\u{E768}";
+    property <bool> playing: Video.playing;
+    property <bool> video-ui: root.is-video && Video.error == "";
+    // While a video plays and nobody touches anything, the chrome and the
+    // cursor fade away. Never while paused or dragging.
+    property <bool> chrome-hidden: root.video-ui && root.idle && Video.playing && !seek.dragging && !volume.dragging && !controls-ta.has-hover && !top-ta.has-hover;
+    property <bool> chrome-visible: hover-area.has-hover && !root.chrome-hidden;
+    // The total is rounded (like the details line); the current time shows
+    // whole elapsed seconds and meets the total in the last half second.
+    property <int> shown-ms: seek.dragging ? seek.drag-value * Video.duration-ms : Video.position-ms;
+    property <string> total-text: Video.format-time(Video.duration-ms + 500);
+    property <string> time-text: Video.duration-ms > 0 && root.shown-ms >= Video.duration-ms - 500 ? root.total-text : Video.format-time(root.shown-ms);
+    property <string> volume-glyph: Video.muted || Video.volume <= 0.001 ? "\u{E74F}" : Video.volume < 0.34 ? "\u{E993}" : Video.volume < 0.67 ? "\u{E994}" : "\u{E995}";
+
+    changed playing => {
+        root.poke();
+    }
+    changed width => {
+        if root.is-video {
+            Video.resized();
+        }
+    }
+    changed height => {
+        if root.is-video {
+            Video.resized();
+        }
+    }
+
+    background: root.is-video ? #000000 : #0b0b0b;
     opacity: root.open ? 1 : 0;
     visible: self.opacity > 0.01;
     animate opacity { duration: 160ms; easing: ease-out; }
 
-    // Swallows clicks and tracks the mouse for the side arrows.
+    idle-timer := Timer {
+        interval: 2500ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.idle = true;
+        }
+    }
+
+    flash-timer := Timer {
+        interval: 180ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.flash = false;
+        }
+    }
+
+    // Tracks the mouse (auto-hide, side arrows), swallows clicks and, for
+    // videos, toggles playback (click) and full screen (double-click).
     hover-area := TouchArea {
+        mouse-cursor: root.chrome-hidden ? MouseCursor.none : MouseCursor.default;
+        changed mouse-x => {
+            root.poke();
+        }
+        changed mouse-y => {
+            root.poke();
+        }
+        clicked => {
+            if root.video-ui && Video.active {
+                root.toggle-play();
+            }
+        }
+        double-clicked => {
+            if root.is-video {
+                Video.toggle-fullscreen();
+            }
+        }
         scroll-event(e) => {
             if e.delta-y > 0 {
                 root.step(-1);
@@ -73,279 +468,555 @@ export component Viewer inherits Rectangle {
             }
             accept
         }
-    }
 
-    // The picture
-    Image {
-        x: 0;
-        y: root.bar-height;
-        width: root.width;
-        height: root.height - root.bar-height - 36px;
-        source: root.image;
-        image-fit: contain;
-        accessible-role: AccessibleRole.image;
-        accessible-label: root.title;
-    }
+        // The picture, or the current video frame (letterboxed on black).
+        Image {
+            x: 0;
+            y: root.is-video ? 0 : root.bar-height;
+            width: root.width;
+            height: root.is-video ? root.height : root.height - root.bar-height - 36px;
+            source: root.image;
+            image-fit: contain;
+            accessible-role: AccessibleRole.image;
+            accessible-label: root.title;
+        }
 
-    // Videos play in the system player (M1).
-    if root.is-video : VerticalLayout {
-        alignment: center;
-        spacing: 14px;
-        y: root.bar-height;
-        height: root.height - root.bar-height - 36px;
-        HorizontalLayout {
-            alignment: center;
-            play := Rectangle {
-                width: 84px;
-                height: 84px;
-                border-radius: 42px;
-                background: play-ta.pressed ? #00000099 : play-ta.has-hover ? #000000b3 : #0000008c;
-                border-width: 2px;
-                border-color: play-ta.has-hover ? #ffffff : #ffffffb3;
-                drop-shadow-blur: 24px;
-                drop-shadow-color: #00000080;
-                accessible-role: button;
-                accessible-label: "Play video";
-                accessible-action-default => { root.play(); }
-                animate background, border-color { duration: 120ms; }
-                Icon {
-                    x: 4px;
-                    glyph: "\u{F5B0}";
-                    font-size: 30px;
-                    color: white;
-                }
-
-                play-ta := TouchArea {
-                    mouse-cursor: pointer;
-                    clicked => { root.play(); }
-                }
+        // Loading / buffering. Shown after a short delay so quick loads don't flicker.
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 72px;
+            height: 72px;
+            border-radius: 36px;
+            background: #00000080;
+            opacity: 0;
+            visible: self.opacity > 0.01;
+            Spinner {
+                width: 40px;
+                height: 40px;
+                indeterminate: true;
             }
+
+            states [
+                busy when root.video-ui && root.open && !Video.ended && (!Video.started || Video.buffering): {
+                    opacity: 1;
+                    in {
+                        animate opacity { delay: 250ms; duration: 200ms; }
+                    }
+                    out {
+                        animate opacity { duration: 120ms; }
+                    }
+                }
+            ]
         }
 
-        Text {
-            text: root.duration == "" ? "Opens in your video player" : root.duration + "  \u{00B7}  Opens in your video player";
-            color: #ffffffcc;
-            font-size: 13px;
-            horizontal-alignment: center;
-        }
-    }
-
-    if root.error != "" : Rectangle {
-        x: (parent.width - self.width) / 2;
-        y: parent.height - 96px;
-        width: min(520px, parent.width - 48px);
-        height: 40px;
-        border-radius: 6px;
-        background: #2b2b2bf0;
-        border-width: 1px;
-        border-color: #ffffff1a;
-        HorizontalLayout {
-            padding-left: 14px;
-            padding-right: 14px;
-            spacing: 10px;
+        // Play / pause feedback.
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: 96px;
+            height: 96px;
+            border-radius: self.width / 2;
+            background: #0000008c;
+            opacity: 0;
+            visible: root.is-video && self.opacity > 0.01;
             Icon {
-                glyph: "\u{E783}";
-                color: #fce100;
-                width: 16px;
+                glyph: root.flash-glyph;
+                font-size: 30px;
+                color: white;
+            }
+
+            states [
+                on when root.flash: {
+                    opacity: 1;
+                    width: 72px;
+                    height: 72px;
+                    out {
+                        animate opacity, width, height { duration: 420ms; easing: ease-out; }
+                    }
+                }
+            ]
+        }
+
+        // Ended: replay (the last frame stays on screen).
+        if root.video-ui && Video.ended : replay := VerticalLayout {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: self.preferred-width;
+            height: self.preferred-height;
+            spacing: 10px;
+            HorizontalLayout {
+                alignment: center;
+                Rectangle {
+                    width: 72px;
+                    height: 72px;
+                    border-radius: 36px;
+                    background: replay-ta.pressed ? #00000099 : replay-ta.has-hover ? #000000b3 : #0000008c;
+                    border-width: 2px;
+                    border-color: replay-ta.has-hover ? #ffffff : #ffffffb3;
+                    drop-shadow-blur: 24px;
+                    drop-shadow-color: #00000080;
+                    animate background, border-color { duration: 120ms; }
+                    accessible-role: button;
+                    accessible-label: "Replay";
+                    accessible-action-default => { Video.replay(); }
+                    Icon {
+                        glyph: "\u{E72C}";
+                        font-size: 26px;
+                        color: white;
+                    }
+
+                    replay-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => { Video.replay(); }
+                    }
+                }
             }
 
             Text {
-                text: root.error;
-                color: white;
+                text: "Replay";
+                color: #ffffffd9;
                 font-size: 13px;
-                vertical-alignment: center;
-                overflow: elide;
+                horizontal-alignment: center;
             }
         }
-    }
 
-    // Previous / next
-    NavArrow {
-        x: 16px;
-        y: (parent.height - self.height) / 2;
-        glyph: "\u{E76B}";
-        available: root.has-prev;
-        reveal: root.chrome-visible;
-        clicked => { root.step(-1); }
-    }
+        // Can't play: say why and offer the system player.
+        if root.is-video && Video.error != "" : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: (parent.height - self.height) / 2;
+            width: min(440px, parent.width - 48px);
+            height: err-layout.preferred-height;
+            border-radius: 8px;
+            background: #202020f2;
+            border-width: 1px;
+            border-color: #ffffff1a;
+            drop-shadow-blur: 32px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #000000a0;
 
-    NavArrow {
-        x: parent.width - self.width - 16px;
-        y: (parent.height - self.height) / 2;
-        glyph: "\u{E76C}";
-        available: root.has-next;
-        reveal: root.chrome-visible;
-        clicked => { root.step(1); }
-    }
-
-    // Top bar
-    Rectangle {
-        y: 0;
-        height: root.bar-height;
-        background: #161616f2;
-        HorizontalLayout {
-            padding-left: 8px;
-            padding-right: 8px;
-            spacing: 6px;
-            alignment: stretch;
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    glyph: "\u{E72B}";
-                    label: "Back to gallery";
-                    foreground: white;
-                    hover-fill: #ffffff14;
-                    pressed-fill: #ffffff0a;
-                    clicked => { root.close(); }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-                padding-left: 4px;
-                spacing: 1px;
-                horizontal-stretch: 1;
-                HorizontalLayout {
-                    spacing: 8px;
-                    Text {
-                        text: root.title;
-                        color: white;
-                        font-size: 14px;
-                        font-weight: 600;
-                        overflow: elide;
-                    }
-
-                    if root.loading && !root.is-video : Spinner {
-                        width: 14px;
-                        height: 14px;
-                        indeterminate: true;
-                    }
+            err-layout := VerticalLayout {
+                padding: 22px;
+                spacing: 8px;
+                Icon {
+                    glyph: "\u{E783}";
+                    font-size: 28px;
+                    color: #ff99a4;
                 }
 
                 Text {
-                    text: root.subtitle;
-                    color: #ffffffa8;
-                    font-size: 12px;
+                    text: "Can't play this video here";
+                    color: white;
+                    font-size: 16px;
+                    font-weight: 600;
+                    horizontal-alignment: center;
+                }
+
+                Text {
+                    text: Video.error;
+                    color: #ffffffb3;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                    horizontal-alignment: center;
+                }
+
+                HorizontalLayout {
+                    alignment: center;
+                    padding-top: 8px;
+                    PillButton {
+                        glyph: "\u{E8A7}";
+                        text: "Open with default app";
+                        clicked => { root.play(); }
+                    }
+                }
+            }
+        }
+
+        if root.error != "" : Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: parent.height - 96px;
+            width: min(520px, parent.width - 48px);
+            height: 40px;
+            border-radius: 6px;
+            background: #2b2b2bf0;
+            border-width: 1px;
+            border-color: #ffffff1a;
+            HorizontalLayout {
+                padding-left: 14px;
+                padding-right: 14px;
+                spacing: 10px;
+                Icon {
+                    glyph: "\u{E783}";
+                    color: #fce100;
+                    width: 16px;
+                }
+
+                Text {
+                    text: root.error;
+                    color: white;
+                    font-size: 13px;
+                    vertical-alignment: center;
                     overflow: elide;
                 }
             }
+        }
 
-            VerticalLayout {
-                alignment: center;
-                Text {
-                    text: root.details;
-                    color: #ffffff8c;
-                    font-size: 12px;
+        // Previous / next
+        NavArrow {
+            x: 16px;
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{E76B}";
+            available: root.has-prev;
+            reveal: root.chrome-visible;
+            suppressed: root.chrome-hidden;
+            clicked => { root.step(-1); }
+        }
+
+        NavArrow {
+            x: parent.width - self.width - 16px;
+            y: (parent.height - self.height) / 2;
+            glyph: "\u{E76C}";
+            available: root.has-next;
+            reveal: root.chrome-visible;
+            suppressed: root.chrome-hidden;
+            clicked => { root.step(1); }
+        }
+
+        // Top bar. Over a video it floats on a soft gradient and auto-hides.
+        Rectangle {
+            y: 0;
+            height: root.bar-height;
+            background: root.is-video ? transparent : #161616f2;
+            opacity: root.chrome-hidden ? 0 : 1;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: 220ms; easing: ease-out; }
+
+            if root.is-video : Rectangle {
+                y: 0;
+                height: 120px;
+                background: @linear-gradient(180deg, #000000b8 0%, #00000059 50%, #00000000 100%);
+            }
+
+            top-ta := TouchArea {
+                HorizontalLayout {
+                    padding-left: 8px;
+                    padding-right: 8px;
+                    spacing: 6px;
+                    alignment: stretch;
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: "\u{E72B}";
+                            label: "Back to gallery";
+                            foreground: white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            clicked => { root.close(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        padding-left: 4px;
+                        spacing: 1px;
+                        horizontal-stretch: 1;
+                        HorizontalLayout {
+                            spacing: 8px;
+                            Text {
+                                text: root.title;
+                                color: white;
+                                font-size: 14px;
+                                font-weight: 600;
+                                overflow: elide;
+                            }
+
+                            if root.loading && !root.is-video : Spinner {
+                                width: 14px;
+                                height: 14px;
+                                indeterminate: true;
+                            }
+                        }
+
+                        Text {
+                            text: root.subtitle;
+                            color: #ffffffa8;
+                            font-size: 12px;
+                            overflow: elide;
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        Text {
+                            text: root.is-video ? root.details + "  \u{00B7}  " + root.position : root.details;
+                            color: #ffffff8c;
+                            font-size: 12px;
+                        }
+                    }
+
+                    Rectangle {
+                        width: 8px;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        ToolbarButton {
+                            glyph: "\u{E838}";
+                            text: "Open file location";
+                            foreground: white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            clicked => { root.reveal(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        delete-btn := ToolbarButton {
+                            glyph: "\u{E74D}";
+                            text: "Delete";
+                            foreground: white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            clicked => { confirm.show(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: "\u{E711}";
+                            label: "Close";
+                            foreground: white;
+                            hover-fill: #c42b1c;
+                            pressed-fill: #c42b1ccc;
+                            clicked => { root.close(); }
+                        }
+                    }
                 }
             }
 
             Rectangle {
-                width: 8px;
-            }
-
-            VerticalLayout {
-                alignment: center;
-                ToolbarButton {
-                    glyph: "\u{E838}";
-                    text: "Open file location";
-                    foreground: white;
-                    hover-fill: #ffffff14;
-                    pressed-fill: #ffffff0a;
-                    clicked => { root.reveal(); }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-                delete-btn := ToolbarButton {
-                    glyph: "\u{E74D}";
-                    text: "Delete";
-                    foreground: white;
-                    hover-fill: #ffffff14;
-                    pressed-fill: #ffffff0a;
-                    clicked => { confirm.show(); }
-                }
-            }
-
-            VerticalLayout {
-                alignment: center;
-                IconButton {
-                    glyph: "\u{E711}";
-                    label: "Close";
-                    foreground: white;
-                    hover-fill: #c42b1c;
-                    pressed-fill: #c42b1ccc;
-                    clicked => { root.close(); }
-                }
+                y: parent.height - 1px;
+                height: 1px;
+                background: #ffffff12;
+                visible: !root.is-video;
             }
         }
 
-        Rectangle {
-            y: parent.height - 1px;
-            height: 1px;
-            background: #ffffff12;
+        // Position (photos; videos show it in the top bar)
+        Text {
+            y: parent.height - 28px;
+            height: 20px;
+            width: parent.width;
+            text: root.position;
+            color: #ffffff80;
+            font-size: 12px;
+            horizontal-alignment: center;
+            visible: !root.is-video;
         }
-    }
 
-    // Position
-    Text {
-        y: parent.height - 28px;
-        height: 20px;
-        width: parent.width;
-        text: root.position;
-        color: #ffffff80;
-        font-size: 12px;
-        horizontal-alignment: center;
-    }
-
-    confirm := PopupWindow {
-        x: root.width - 340px;
-        y: root.bar-height + 4px;
-        width: 320px;
-        close-policy: close-on-click-outside;
-
-        // Flyouts follow the app theme, like WinUI.
+        // Transport controls along the bottom of the video.
         Rectangle {
-            background: Theme.flyout;
-            border-radius: 8px;
-            border-width: 1px;
-            border-color: Theme.flyout-stroke;
-            drop-shadow-blur: 24px;
-            drop-shadow-offset-y: 8px;
-            drop-shadow-color: #00000099;
+            y: parent.height - self.height;
+            height: 136px;
+            opacity: root.chrome-hidden ? 0 : 1;
+            visible: root.video-ui && self.opacity > 0.01;
+            animate opacity { duration: 220ms; easing: ease-out; }
+            background: @linear-gradient(180deg, #00000000 0%, #00000080 45%, #000000cc 100%);
 
-            VerticalLayout {
-                padding: 18px;
-                spacing: 10px;
-                Text {
-                    text: "Delete this file?";
-                    color: Theme.text;
-                    font-size: 16px;
-                    font-weight: 600;
-                }
+            controls-ta := TouchArea {
+                y: 44px;
+                height: parent.height - 44px;
 
-                Text {
-                    text: "\u{201C}" + root.title + "\u{201D} will be moved to the Recycle Bin. You can restore it from there.";
-                    color: Theme.text-secondary;
-                    font-size: 13px;
-                    wrap: word-wrap;
-                }
+                VerticalLayout {
+                    padding-left: 20px;
+                    padding-right: 20px;
+                    padding-bottom: 8px;
+                    alignment: end;
 
-                HorizontalLayout {
-                    padding-top: 8px;
-                    spacing: 8px;
-                    Button {
-                        text: "Delete";
-                        primary: true;
-                        clicked => {
-                            confirm.close();
-                            root.delete-confirmed();
+                    HorizontalLayout {
+                        spacing: 12px;
+                        Text {
+                            min-width: 52px;
+                            text: root.time-text;
+                            color: white;
+                            font-size: 12px;
+                            horizontal-alignment: right;
+                            vertical-alignment: center;
+                        }
+
+                        seek := MediaSlider {
+                            horizontal-stretch: 1;
+                            label: "Seek";
+                            value: Video.duration-ms > 0 ? Video.position-ms / Video.duration-ms : 0;
+                            duration-ms: Video.duration-ms;
+                            scrub(f, done) => {
+                                Video.scrub(f, done);
+                            }
+                        }
+
+                        Text {
+                            min-width: 52px;
+                            text: root.total-text;
+                            color: #ffffffb3;
+                            font-size: 12px;
+                            horizontal-alignment: left;
+                            vertical-alignment: center;
                         }
                     }
 
-                    Button {
-                        text: "Cancel";
-                        clicked => { confirm.close(); }
+                    Rectangle {
+                        height: 52px;
+
+                        HorizontalLayout {
+                            x: 0;
+                            width: self.preferred-width;
+                            spacing: 4px;
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: root.volume-glyph;
+                                    glyph-size: 18px;
+                                    label: Video.muted ? "Unmute (M)" : "Mute (M)";
+                                    tip-align: -1;
+                                    clicked => { Video.toggle-mute(); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                volume := MediaSlider {
+                                    width: 96px;
+                                    label: "Volume";
+                                    value: Video.muted ? 0 : Video.volume;
+                                    scrub(v, done) => {
+                                        Video.set-volume(v, done);
+                                    }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            x: (parent.width - self.width) / 2;
+                            width: self.preferred-width;
+                            spacing: 12px;
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: "\u{EB9E}";
+                                    label: "Back 10 seconds (J)";
+                                    clicked => { Video.seek-by(-10000); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                PlayButton {
+                                    glyph: Video.ended ? "\u{E72C}" : Video.playing ? "\u{E769}" : "\u{E768}";
+                                    label: Video.ended ? "Replay" : Video.playing ? "Pause (K)" : "Play (K)";
+                                    clicked => { root.toggle-play(); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: "\u{EB9D}";
+                                    label: "Forward 10 seconds (L)";
+                                    clicked => { Video.seek-by(10000); }
+                                }
+                            }
+                        }
+
+                        HorizontalLayout {
+                            x: parent.width - self.width;
+                            width: self.preferred-width;
+                            spacing: 4px;
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: "\u{E8EE}";
+                                    label: Video.looping ? "Repeat: on" : "Repeat: off";
+                                    checked: Video.looping;
+                                    clicked => { Video.toggle-loop(); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: "\u{E8A7}";
+                                    label: "Open with default app";
+                                    tip-align: 1;
+                                    clicked => { root.play(); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: Video.fullscreen ? "\u{E73F}" : "\u{E740}";
+                                    label: Video.fullscreen ? "Exit full screen (F)" : "Full screen (F)";
+                                    tip-align: 1;
+                                    clicked => { Video.toggle-fullscreen(); }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        confirm := PopupWindow {
+            x: root.width - 340px;
+            y: root.bar-height + 4px;
+            width: 320px;
+            close-policy: close-on-click-outside;
+
+            // Flyouts follow the app theme, like WinUI.
+            Rectangle {
+                background: Theme.flyout;
+                border-radius: 8px;
+                border-width: 1px;
+                border-color: Theme.flyout-stroke;
+                drop-shadow-blur: 24px;
+                drop-shadow-offset-y: 8px;
+                drop-shadow-color: #00000099;
+
+                VerticalLayout {
+                    padding: 18px;
+                    spacing: 10px;
+                    Text {
+                        text: "Delete this file?";
+                        color: Theme.text;
+                        font-size: 16px;
+                        font-weight: 600;
+                    }
+
+                    Text {
+                        text: "\u{201C}" + root.title + "\u{201D} will be moved to the Recycle Bin. You can restore it from there.";
+                        color: Theme.text-secondary;
+                        font-size: 13px;
+                        wrap: word-wrap;
+                    }
+
+                    HorizontalLayout {
+                        padding-top: 8px;
+                        spacing: 8px;
+                        Button {
+                            text: "Delete";
+                            primary: true;
+                            clicked => {
+                                confirm.close();
+                                root.delete-confirmed();
+                            }
+                        }
+
+                        Button {
+                            text: "Cancel";
+                            clicked => { confirm.close(); }
+                        }
                     }
                 }
             }
