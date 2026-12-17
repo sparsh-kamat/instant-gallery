@@ -10,6 +10,9 @@
 //!   COM objects never cross threads; each thread gets its own WIC factory.
 //! * `pick_folder`, `open_with_default` and `reveal_in_explorer` show UI and
 //!   should be called from the UI thread (or a thread that pumps messages).
+//! * [`VideoPlayer`] runs each video on its own thread (multithreaded COM
+//!   apartment); its methods only post commands and never block, and its
+//!   callbacks run on that thread.
 
 use std::path::{Path, PathBuf};
 use std::sync::Arc;
