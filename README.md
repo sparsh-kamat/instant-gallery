@@ -98,6 +98,8 @@ cargo test --workspace
 cargo clippy --workspace --all-targets
 ```
 
+See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. To report a security problem, see [SECURITY.md](SECURITY.md).
+
 ## License
 
 Instant Gallery is released under the [MIT License](LICENSE).

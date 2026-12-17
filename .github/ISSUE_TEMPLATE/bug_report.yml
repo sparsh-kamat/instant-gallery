@@ -1,0 +1,58 @@
+name: Bug report
+description: Something does not work the way it should.
+labels: ["bug"]
+body:
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: What you saw, and what went wrong.
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: Steps to reproduce
+      description: The smallest set of steps that shows the problem.
+      placeholder: |
+        1. Open Instant Gallery
+        2. Select the Videos filter
+        3. ...
+    validations:
+      required: true
+  - type: textarea
+    id: expected
+    attributes:
+      label: Expected behavior
+      description: What you expected to happen instead.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Instant Gallery version
+      description: Shown in the About section of Settings, or in the release zip name (for example 0.1.0).
+      placeholder: "0.1.0"
+    validations:
+      required: true
+  - type: dropdown
+    id: windows
+    attributes:
+      label: Windows version
+      options:
+        - Windows 11
+        - Windows 10
+        - Other
+    validations:
+      required: true
+  - type: textarea
+    id: file-types
+    attributes:
+      label: File types involved
+      description: The formats of the files that cause the problem, for example JPEG, HEIC, RAW, MP4, MOV, HEVC.
+      placeholder: "HEIC, MOV"
+  - type: textarea
+    id: logs
+    attributes:
+      label: Screenshots or logs
+      description: Attach screenshots if they help. Do not include private photos unless you are comfortable sharing them.
