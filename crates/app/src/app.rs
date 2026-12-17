@@ -276,7 +276,13 @@ impl App {
             },
         };
         let focused_id = usize::try_from(ui.get_focused_flat()).ok().and_then(|f| self.grid.item_at(f)).map(|it| it.id);
-        let anchor_id = self.grid.first_flat_of_row(self.top_row.get()).and_then(|f| self.grid.item_at(f)).map(|it| it.id);
+        // At the very top, stay at the top: new items (e.g. arriving during a
+        // scan) appear above instead of pushing the view down.
+        let anchor_id = (self.top_row.get() > 0)
+            .then(|| self.grid.first_flat_of_row(self.top_row.get()))
+            .flatten()
+            .and_then(|f| self.grid.item_at(f))
+            .map(|it| it.id);
 
         let started = std::time::Instant::now();
         let sections = self.backend.group_by_month(&items, self.sort.get(), filter);
@@ -294,9 +300,11 @@ impl App {
         );
 
         if keep_position {
-            if let Some(flat) = anchor_id.and_then(|id| self.grid.flat_of_id(id)) {
-                if let Some(row) = self.grid.row_of_flat(flat) {
-                    self.top_row.set(row);
+            match anchor_id.and_then(|id| self.grid.flat_of_id(id)).and_then(|f| self.grid.row_of_flat(f)) {
+                Some(row) => self.top_row.set(row),
+                None => {
+                    self.top_row.set(0);
+                    ui.invoke_scroll_to_top();
                 }
             }
         } else {

@@ -324,6 +324,7 @@ impl GridModel {
             has_thumb: cached.is_some(),
             thumb: cached.unwrap_or_default(),
             failed,
+            cloud: failed && reel_win::is_cloud_placeholder(&item.path),
             placeholder: util::placeholder_color(item.id, dark),
             is_video: item.kind == MediaKind::Video,
             duration: item.meta.duration_ms.map(util::duration).unwrap_or_default().into(),
@@ -342,16 +343,18 @@ impl GridModel {
                 }
             }
         }
-        let (model, col) = {
+        let (model, col, cloud) = {
             let st = self.st.borrow();
             let Some(&flat) = st.id_to_flat.get(&id) else { return };
+            let cloud = image.is_none()
+                && st.flat.get(flat).and_then(|&i| st.items.get(i)).is_some_and(|it| reel_win::is_cloud_placeholder(&it.path));
             let Some(&row) = st.flat_row.get(flat) else { return };
             let Some(model) = st.tile_models.get(&row).cloned() else { return };
             let first = match st.rows.get(row) {
                 Some(Row::Tiles { section, start, .. }) => st.section_start.get(*section).copied().unwrap_or(0) + start,
                 _ => return,
             };
-            (model, flat - first)
+            (model, flat - first, cloud)
         };
         if let Some(mut tile) = model.row_data(col) {
             match image {
@@ -359,7 +362,10 @@ impl GridModel {
                     tile.thumb = img;
                     tile.has_thumb = true;
                 }
-                None => tile.failed = true,
+                None => {
+                    tile.failed = true;
+                    tile.cloud = cloud;
+                }
             }
             model.set_row_data(col, tile);
         }

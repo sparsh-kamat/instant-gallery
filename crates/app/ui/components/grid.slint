@@ -9,6 +9,8 @@ export struct TileData {
     thumb: image,
     has-thumb: bool,
     failed: bool,
+    // Online-only file (OneDrive / iCloud): no thumbnail without downloading it.
+    cloud: bool,
     placeholder: color,
     is-video: bool,
     duration: string,
@@ -50,9 +52,10 @@ component TileView inherits Rectangle {
                 animate transform-scale { duration: 300ms; easing: ease-out; }
             }
 
+            // E753 = Cloud, E7BA = Warning (Segoe Fluent Icons / MDL2)
             if root.tile.failed : Icon {
-                glyph: "\u{E7BA}";
-                font-size: 20px;
+                glyph: root.tile.cloud ? "\u{E753}" : "\u{E7BA}";
+                font-size: root.tile.cloud ? 24px : 20px;
                 color: Theme.text-tertiary;
             }
 
