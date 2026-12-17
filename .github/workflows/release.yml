@@ -1,0 +1,46 @@
+name: Release
+
+on:
+  push:
+    tags:
+      - "v*"
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    name: Build and publish (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release -p reel --locked
+
+      - name: Package
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}"
+          $exe = "Reel-$tag-windows-x64.exe"
+          $zip = "Reel-$tag-windows-x64.zip"
+          Copy-Item target/release/reel.exe $exe
+          Compress-Archive -Path target/release/reel.exe, LICENSE, README.md -DestinationPath $zip
+          $lines = foreach ($f in $exe, $zip) {
+            $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+            "$h  $f"
+          }
+          Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
+
+      - name: Create GitHub Release
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            Reel-${{ github.ref_name }}-windows-x64.zip
+            Reel-${{ github.ref_name }}-windows-x64.exe
+            SHA256SUMS.txt
