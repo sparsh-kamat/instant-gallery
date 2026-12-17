@@ -12,7 +12,6 @@ rayon.workspace = true
 chrono.workspace = true
 crossbeam-channel.workspace = true
 rusqlite = { version = "0.44.0", features = ["bundled"] }
-walkdir = "2"
 
 [dev-dependencies]
 tempfile = "3"
