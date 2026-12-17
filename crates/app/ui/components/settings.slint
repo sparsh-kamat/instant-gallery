@@ -1,5 +1,5 @@
 // Settings page, laid out like Windows 11 Settings: section labels and cards.
-import { Button, ComboBox, Slider, ScrollView } from "std-widgets.slint";
+import { Button, ComboBox, Slider, ScrollView, AboutSlint } from "std-widgets.slint";
 import { Theme, Icon, IconButton } from "theme.slint";
 import { FolderEntry } from "nav.slint";
 
@@ -206,6 +206,18 @@ export component SettingsPage inherits Rectangle {
                 glyph: "\u{E946}";
                 title: "Reel " + root.version + (root.mock ? "  (demo data)" : "");
                 description: "A fast, local, open-source photo and video gallery. No account, no cloud, no telemetry. MIT licensed.";
+            }
+
+            Rectangle {
+                height: 120px;
+                border-radius: 6px;
+                background: Theme.card;
+                border-width: 1px;
+                border-color: Theme.card-stroke;
+                AboutSlint {
+                    width: parent.width - 36px;
+                    height: parent.height - 16px;
+                }
             }
 
             Card {

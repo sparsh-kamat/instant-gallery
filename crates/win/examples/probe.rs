@@ -154,7 +154,7 @@ fn main() {
         *ext_count.entry(p.extension().unwrap().to_string_lossy().to_lowercase()).or_default() += 1;
     }
     let mut ec: Vec<_> = ext_count.into_iter().collect();
-    ec.sort_by(|a, b| b.1.cmp(&a.1));
+    ec.sort_by_key(|a| std::cmp::Reverse(a.1));
     println!("  extensions: {ec:?}");
 
     // ---------------------------------------------------------------- thumbnails
@@ -178,7 +178,7 @@ fn main() {
         }
     }
     let mut dv: Vec<_> = dims.into_iter().collect();
-    dv.sort_by(|a, b| b.1.cmp(&a.1));
+    dv.sort_by_key(|a| std::cmp::Reverse(a.1));
     println!("  result sizes (top): {:?}", &dv[..dv.len().min(8)]);
     for (p, r) in res_a.iter().chain(res_v.iter()).filter(|r| r.1.is_err()).take(15) {
         if let Err(e) = r {
@@ -204,7 +204,7 @@ fn main() {
     println!("  photos A without BIGGERSIZEOK (warm): {}", rate(set_a.len(), t.elapsed()));
 
     // Alpha check: how many opaque vs translucent thumbnails.
-    let translucent = res_a.iter().filter_map(|r| r.1.as_ref().ok()).filter(|i| i.pixels.chunks_exact(4).any(|p| p[3] != 255)).count();
+    let translucent = res_a.iter().filter_map(|r| r.1.as_ref().ok()).filter(|i| i.pixels.as_chunks::<4>().0.iter().any(|p| p[3] != 255)).count();
     println!("  photo thumbnails with any non-opaque pixel: {translucent}");
 
     for (i, (p, r)) in res_a.iter().take(6).chain(res_v.iter().take(6)).chain(sync_root_videos.iter().copied().take(3)).enumerate() {

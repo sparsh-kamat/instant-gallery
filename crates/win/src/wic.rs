@@ -106,7 +106,7 @@ pub(crate) fn apply_orientation(img: Rgba, orientation: u16) -> Rgba {
     let (dw, dh) = if orientation >= 5 { (h, w) } else { (w, h) };
     let mut out = vec![0u8; w * h * 4];
     for (y, row) in img.pixels.chunks_exact(w * 4).enumerate() {
-        for (x, px) in row.chunks_exact(4).enumerate() {
+        for (x, px) in row.as_chunks::<4>().0.iter().enumerate() {
             let (dx, dy) = match orientation {
                 2 => (w - 1 - x, y),
                 3 => (w - 1 - x, h - 1 - y),
