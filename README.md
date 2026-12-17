@@ -14,6 +14,8 @@ OneDrive-delivered web app. Reel brings back the gallery: native, instant, and y
 - Thumbnails from the same cache File Explorer uses, so they appear instantly
 - Sort by date taken or date modified
 - Full-window viewer with keyboard navigation
+- In-app video playback (Media Foundation, hardware decoding): seek bar, volume,
+  loop, full screen, auto-hiding controls; plays whatever Windows can (H.264, HEVC, MKV...)
 - Opens in under a second after the first run (SQLite index)
 
 ## Build
