@@ -1,0 +1,212 @@
+//! The data source behind the UI: the real library (reel-core + reel-win) or
+//! the mock one. Everything the UI needs goes through [`Backend`] (owned by the
+//! UI thread) or [`Platform`] (a `Copy` token usable from worker threads).
+
+use std::collections::HashMap;
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+
+use anyhow::Result;
+use reel_core::library::{LibraryConfig, LibraryEvent, LibraryHandle};
+use reel_core::timeline::{Row, Section};
+use reel_core::{Filter, MediaItem, SortKey};
+use reel_win::{Rgba, ThumbnailService};
+
+use crate::mock::{self, MockLibrary, MockThumbs};
+
+/// Receives library events on a background thread.
+pub type EventSink = Arc<dyn Fn(LibraryEvent) + Send + Sync>;
+/// Receives finished thumbnails on a worker thread.
+pub type ThumbSink = Arc<dyn Fn(u64, Result<Rgba>) + Send + Sync>;
+
+/// Setting keys the app persists.
+pub mod keys {
+    pub const SORT: &str = "sort";
+    pub const TILE_SIZE: &str = "tile_size";
+    pub const NAV_COLLAPSED: &str = "nav_collapsed";
+    /// Written by `LibraryHandle::set_roots` (newline-separated paths).
+    pub const ROOTS: &str = "roots";
+}
+
+/// What the app knows before the first event arrives.
+pub struct Startup {
+    pub settings: HashMap<String, String>,
+    pub roots: Vec<PathBuf>,
+}
+
+pub enum Backend {
+    Real { library: LibraryHandle, thumbs: ThumbnailService },
+    Mock { library: MockLibrary, thumbs: MockThumbs },
+}
+
+impl Backend {
+    /// Open the real library at `db_path`. Settings (including the saved
+    /// folders) are read from the index *before* the library thread starts, so
+    /// the first scan already uses the user's folders.
+    pub fn real(db_path: PathBuf, thumb_size: u32, events: EventSink, on_thumb: ThumbSink) -> (Backend, Startup) {
+        if let Some(dir) = db_path.parent() {
+            if let Err(e) = std::fs::create_dir_all(dir) {
+                log::warn!("could not create {}: {e}", dir.display());
+            }
+        }
+        let mut settings = HashMap::new();
+        match reel_core::index::Index::open(&db_path) {
+            Ok(index) => {
+                for key in [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS] {
+                    match index.get_setting(key) {
+                        Ok(Some(v)) => {
+                            settings.insert(key.to_string(), v);
+                        }
+                        Ok(None) => {}
+                        Err(e) => log::warn!("reading setting {key}: {e}"),
+                    }
+                }
+            }
+            Err(e) => log::warn!("could not open index to read settings: {e:#}"),
+        }
+        let mut roots = settings.get(keys::ROOTS).map(|s| parse_roots(s)).unwrap_or_default();
+        if roots.is_empty() {
+            roots = reel_win::default_media_folders();
+        }
+        let config = LibraryConfig { db_path, roots: roots.clone() };
+        let library = reel_core::library::start(config, Arc::new(reel_win::ShellMetadata), move |ev| events(ev));
+        let thumbs = ThumbnailService::new(thumb_size, move |key, result| on_thumb(key, result));
+        (Backend::Real { library, thumbs }, Startup { settings, roots })
+    }
+
+    pub fn mock(count: usize, thumb_size: u32, events: EventSink, on_thumb: ThumbSink) -> (Backend, Startup) {
+        let library = MockLibrary::start(count, events);
+        let thumbs = MockThumbs::new(thumb_size, on_thumb);
+        (Backend::Mock { library, thumbs }, Startup { settings: HashMap::new(), roots: mock::mock_roots() })
+    }
+
+    pub fn platform(&self) -> Platform {
+        match self {
+            Backend::Real { .. } => Platform::Real,
+            Backend::Mock { .. } => Platform::Mock,
+        }
+    }
+
+    pub fn rescan(&self) {
+        match self {
+            Backend::Real { library, .. } => library.rescan(),
+            Backend::Mock { library, .. } => library.rescan(),
+        }
+    }
+
+    pub fn set_roots(&self, roots: Vec<PathBuf>) {
+        match self {
+            Backend::Real { library, .. } => library.set_roots(roots),
+            Backend::Mock { library, .. } => library.set_roots(roots),
+        }
+    }
+
+    pub fn forget(&self, path: PathBuf) {
+        match self {
+            Backend::Real { library, .. } => library.forget(path),
+            Backend::Mock { library, .. } => library.forget(path),
+        }
+    }
+
+    #[allow(dead_code)] // settings are read up front; kept for completeness
+    pub fn get_setting(&self, key: &str) -> Option<String> {
+        match self {
+            Backend::Real { library, .. } => library.get_setting(key),
+            Backend::Mock { library, .. } => library.get_setting(key),
+        }
+    }
+
+    pub fn set_setting(&self, key: &str, value: &str) {
+        match self {
+            Backend::Real { library, .. } => library.set_setting(key, value),
+            Backend::Mock { library, .. } => library.set_setting(key, value),
+        }
+    }
+
+    /// Queue a thumbnail; the result arrives through the `ThumbSink`.
+    pub fn request_thumbnail(&self, id: i64, path: &Path) {
+        match self {
+            Backend::Real { thumbs, .. } => thumbs.request(id as u64, path.to_path_buf()),
+            Backend::Mock { thumbs, .. } => thumbs.request(id as u64),
+        }
+    }
+
+    pub fn clear_pending_thumbnails(&self) {
+        match self {
+            Backend::Real { thumbs, .. } => thumbs.clear_pending(),
+            Backend::Mock { thumbs, .. } => thumbs.clear_pending(),
+        }
+    }
+
+    pub fn group_by_month(&self, items: &[MediaItem], key: SortKey, filter: Filter) -> Vec<Section> {
+        match self {
+            Backend::Real { .. } => reel_core::timeline::group_by_month(items, key, filter),
+            Backend::Mock { .. } => mock::group_by_month(items, key, filter),
+        }
+    }
+
+    pub fn layout_rows(&self, sections: &[Section], columns: usize) -> Vec<Row> {
+        match self {
+            Backend::Real { .. } => reel_core::timeline::layout_rows(sections, columns),
+            Backend::Mock { .. } => mock::layout_rows(sections, columns),
+        }
+    }
+}
+
+/// Blocking platform operations, safe to call from any thread.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Platform {
+    Real,
+    Mock,
+}
+
+impl Platform {
+    /// Full-quality image for the viewer, fitted to `max_w` x `max_h`.
+    pub fn decode(self, id: i64, path: &Path, max_w: u32, max_h: u32) -> Result<Rgba> {
+        match self {
+            Platform::Real => reel_win::decode_image(path, max_w, max_h),
+            Platform::Mock => mock::decode(id, max_w, max_h),
+        }
+    }
+
+    /// A large frame of a video for the viewer.
+    pub fn video_frame(self, id: i64, path: &Path, size: u32) -> Result<Rgba> {
+        match self {
+            Platform::Real => reel_win::shell_thumbnail(path, size),
+            Platform::Mock => mock::decode(id, size, size),
+        }
+    }
+
+    pub fn open_with_default(self, path: &Path) -> Result<()> {
+        match self {
+            Platform::Real => reel_win::open_with_default(path),
+            Platform::Mock => mock::log_action("open", path),
+        }
+    }
+
+    pub fn reveal(self, path: &Path) -> Result<()> {
+        match self {
+            Platform::Real => reel_win::reveal_in_explorer(path),
+            Platform::Mock => mock::log_action("reveal", path),
+        }
+    }
+
+    pub fn recycle(self, path: &Path) -> Result<()> {
+        match self {
+            Platform::Real => reel_win::move_to_recycle_bin(path),
+            Platform::Mock => mock::log_action("recycle", path),
+        }
+    }
+
+    pub fn pick_folder(self, owner: isize, existing: &[PathBuf]) -> Option<PathBuf> {
+        match self {
+            Platform::Real => reel_win::pick_folder(owner),
+            Platform::Mock => mock::pick_folder(existing),
+        }
+    }
+}
+
+/// Roots are stored one path per line.
+pub fn parse_roots(s: &str) -> Vec<PathBuf> {
+    s.lines().map(str::trim).filter(|l| !l.is_empty()).map(PathBuf::from).collect()
+}

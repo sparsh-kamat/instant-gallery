@@ -1,0 +1,253 @@
+// The timeline grid: a virtualised ListView of rows. Each row is either a
+// month header or a strip of square tiles. Row heights here must match
+// src/grid.rs (HEADER_FIRST, HEADER, GAP).
+import { ListView } from "std-widgets.slint";
+import { Theme, Icon } from "theme.slint";
+
+export struct TileData {
+    flat: int,
+    thumb: image,
+    has-thumb: bool,
+    failed: bool,
+    placeholder: color,
+    is-video: bool,
+    duration: string,
+}
+
+export struct RowData {
+    is-header: bool,
+    title: string,
+    subtitle: string,
+    tiles: [TileData],
+}
+
+component TileView inherits Rectangle {
+    in property <TileData> tile;
+    in property <bool> focused;
+    callback activated(int);
+
+    accessible-role: button;
+    accessible-label: root.tile.is-video ? "Video, " + root.tile.duration : "Photo";
+    accessible-action-default => { root.activated(root.tile.flat); }
+
+    ta := TouchArea {
+        mouse-cursor: pointer;
+        clicked => { root.activated(root.tile.flat); }
+
+        Rectangle {
+            border-radius: 4px;
+            clip: true;
+            background: root.tile.placeholder;
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.tile.thumb;
+                image-fit: cover;
+                opacity: root.tile.has-thumb ? 1 : 0;
+                animate opacity { duration: 220ms; easing: ease-out; }
+                transform-scale: ta.has-hover ? 104% : 100%;
+                animate transform-scale { duration: 300ms; easing: ease-out; }
+            }
+
+            if root.tile.failed : Icon {
+                glyph: "\u{E7BA}";
+                font-size: 20px;
+                color: Theme.text-tertiary;
+            }
+
+            // hover / press veil
+            Rectangle {
+                background: ta.pressed ? #0000002e : ta.has-hover ? #ffffff17 : transparent;
+                animate background { duration: 120ms; }
+            }
+
+            if root.tile.is-video : Rectangle {
+                y: parent.height - self.height;
+                height: min(44px, parent.height / 2);
+                background: @linear-gradient(180deg, #00000000 0%, #0000006b 100%);
+            }
+
+            if root.tile.is-video : Rectangle {
+                x: parent.width - self.width - 6px;
+                y: parent.height - self.height - 6px;
+                height: 20px;
+                width: badge.preferred-width;
+                border-radius: 10px;
+                background: #000000a8;
+                badge := HorizontalLayout {
+                    padding-left: 7px;
+                    padding-right: 8px;
+                    spacing: 5px;
+                    Icon {
+                        glyph: "\u{F5B0}";
+                        font-size: 8px;
+                        color: white;
+                    }
+
+                    Text {
+                        text: root.tile.duration;
+                        font-size: 11px;
+                        font-weight: 600;
+                        color: white;
+                        vertical-alignment: center;
+                    }
+                }
+            }
+        }
+    }
+
+    if root.focused : Rectangle {
+        x: -3px;
+        y: -3px;
+        width: parent.width + 6px;
+        height: parent.height + 6px;
+        border-radius: 7px;
+        border-width: 2px;
+        border-color: Theme.focus-outer;
+        Rectangle {
+            x: 2px;
+            y: 2px;
+            width: parent.width - 4px;
+            height: parent.height - 4px;
+            border-radius: 5px;
+            border-width: 1px;
+            border-color: Theme.focus-inner;
+        }
+    }
+}
+
+export component Gallery inherits Rectangle {
+    in property <[RowData]> rows;
+    in property <float> tile-size: 184;
+    in property <int> focused-flat: -1;
+    in property <bool> show-focus;
+    in property <string> sticky-title;
+    in property <string> sticky-subtitle;
+
+    property <length> gap: 4px;
+    property <length> side-pad: 24px;
+    property <length> inner-width: max(1px, list.visible-width - 2 * root.side-pad);
+    out property <int> columns: max(1, floor((root.inner-width + root.gap) / (root.tile-size * 1px + root.gap)));
+    out property <length> tile-px: (root.inner-width - (root.columns - 1) * root.gap) / root.columns;
+    out property <int> page-rows: max(1, floor(list.visible-height / (root.tile-px + root.gap)));
+    out property <bool> scrolled: list.content-y < -2px;
+    // Last row reported through top-row-changed (-1: none since the last reset).
+    in-out property <int> reported-top: -1;
+
+    callback columns-changed(int, length);
+    callback tile-activated(int);
+    callback top-row-changed(int);
+
+    changed columns => {
+        root.columns-changed(root.columns, root.tile-px);
+    }
+    init => {
+        root.columns-changed(root.columns, root.tile-px);
+    }
+
+    public function ensure-row(row: int) {
+        list.ensure-row-visible(row, ScrollBehavior.instant);
+    }
+    public function reset-top() {
+        root.reported-top = -1;
+    }
+    public function set-scroll(y: length) {
+        list.content-y = min(0px, y);
+    }
+
+    list := ListView {
+        for row[ri] in root.rows : Rectangle {
+            height: row.is-header ? (ri == 0 ? 52px : 64px) : root.tile-px + root.gap;
+            // Report the row at the top edge (for the sticky month header and
+            // to keep the place when the column count changes). Scrolling
+            // reports at once; rows created by a jump report after a short
+            // delay, once the ListView has positioned them.
+            property <bool> is-top: self.y + list.content-y <= 0 && self.y + self.height + list.content-y > 0;
+            changed is-top => {
+                if self.is-top && root.reported-top != ri {
+                    root.reported-top = ri;
+                    root.top-row-changed(ri);
+                }
+            }
+            Timer {
+                interval: 60ms;
+                running: is-top && root.reported-top != ri;
+                triggered => {
+                    if is-top && root.reported-top != ri {
+                        root.reported-top = ri;
+                        root.top-row-changed(ri);
+                    }
+                }
+            }
+
+            if row.is-header : HorizontalLayout {
+                padding-left: root.side-pad;
+                padding-right: root.side-pad;
+                padding-bottom: 10px;
+                spacing: 10px;
+                alignment: start;
+                Text {
+                    text: row.title;
+                    font-family: Theme.display-font;
+                    font-size: 20px;
+                    font-weight: 600;
+                    color: Theme.text;
+                    vertical-alignment: bottom;
+                }
+
+                Text {
+                    text: row.subtitle;
+                    font-size: 13px;
+                    color: Theme.text-tertiary;
+                    vertical-alignment: bottom;
+                }
+            }
+
+            if !row.is-header : Rectangle {
+                for tile[ti] in row.tiles : TileView {
+                    x: root.side-pad + ti * (root.tile-px + root.gap);
+                    y: 0;
+                    width: root.tile-px;
+                    height: root.tile-px;
+                    tile: tile;
+                    focused: root.show-focus && tile.flat == root.focused-flat;
+                    activated(f) => { root.tile-activated(f); }
+                }
+            }
+        }
+    }
+
+    // Sticky month header while scrolled.
+    if root.scrolled && root.sticky-title != "" : Rectangle {
+        y: 0;
+        height: 44px;
+        background: Theme.layer-solid.with-alpha(0.94);
+        HorizontalLayout {
+            padding-left: root.side-pad;
+            spacing: 10px;
+            alignment: start;
+            Text {
+                text: root.sticky-title;
+                font-family: Theme.display-font;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+            }
+
+            Text {
+                text: root.sticky-subtitle;
+                font-size: 12px;
+                color: Theme.text-tertiary;
+                vertical-alignment: center;
+            }
+        }
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: Theme.divider;
+        }
+    }
+}

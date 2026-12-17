@@ -1,11 +1,479 @@
-// Placeholder. The UI subagent replaces this with the real gallery.
-import { VerticalBox } from "std-widgets.slint";
+// Reel main window.
+import { ComboBox, Slider, Spinner, Palette } from "std-widgets.slint";
+import { Theme, Icon, IconButton } from "components/theme.slint";
+import { NavPane, FolderEntry } from "components/nav.slint";
+import { Gallery, RowData, TileData } from "components/grid.slint";
+import { FirstScanState, EmptyState } from "components/states.slint";
+import { Viewer } from "components/viewer.slint";
+import { SettingsPage } from "components/settings.slint";
+
+export { Theme, FolderEntry, RowData, TileData }
 
 export component AppWindow inherits Window {
     title: "Reel";
     preferred-width: 1280px;
     preferred-height: 800px;
-    VerticalBox {
-        Text { text: "Reel"; font-size: 32px; horizontal-alignment: center; }
+    min-width: 640px;
+    min-height: 480px;
+    background: Theme.mica ? transparent : Theme.base;
+    default-font-family: Theme.ui-font;
+    default-font-size: 14px;
+
+    // --- state from Rust ---------------------------------------------------
+    in property <string> version;
+    in property <bool> mock;
+    in-out property <bool> nav-collapsed;
+    in-out property <int> selected-nav: 0;
+    in-out property <bool> settings-open;
+    in property <string> count-all: "0";
+    in property <string> count-photos: "0";
+    in property <string> count-videos: "0";
+    in property <[FolderEntry]> folders;
+    in property <string> view-title: "All";
+    in property <string> view-subtitle;
+    in property <bool> view-empty;
+    in property <string> view-empty-text;
+    in property <bool> scanning;
+    in property <string> scan-text;
+    in property <float> scan-progress: -1;
+    // 0 first scan, 1 ready, 2 empty library, 3 starting
+    in property <int> library-state: 3;
+    in-out property <int> sort-index;
+    in-out property <float> tile-size: 184;
+    in property <[RowData]> rows;
+    in-out property <int> focused-flat: -1;
+    in-out property <bool> show-focus;
+    in property <string> sticky-title;
+    in property <string> sticky-subtitle;
+    in property <string> error-text;
+    out property <int> columns: gallery.columns;
+
+    in property <bool> viewer-open;
+    in property <image> viewer-image;
+    in property <string> viewer-title;
+    in property <string> viewer-subtitle;
+    in property <string> viewer-details;
+    in property <string> viewer-position;
+    in property <string> viewer-error;
+    in property <bool> viewer-is-video;
+    in property <string> viewer-duration;
+    in property <bool> viewer-loading;
+    in property <bool> viewer-has-prev;
+    in property <bool> viewer-has-next;
+
+    // --- callbacks to Rust ---------------------------------------------------
+    callback nav-select(int);
+    callback nav-toggled(bool);
+    callback add-folder;
+    callback remove-folder(int);
+    callback sort-selected(int);
+    callback tile-size-committed(float);
+    callback columns-changed(int, length);
+    callback rescan;
+    callback tile-activated(int);
+    // 0 left, 1 right, 2 up, 3 down, 4 page up, 5 page down, 6 home, 7 end, 8 enter
+    callback grid-nav(int, int);
+    callback top-row-changed(int);
+    callback viewer-close;
+    callback viewer-step(int);
+    callback viewer-jump(bool);
+    callback viewer-reveal;
+    callback viewer-delete;
+    callback viewer-play;
+    callback dismiss-error;
+
+    // --- functions for Rust --------------------------------------------------
+    public function apply-theme(dark: bool) {
+        Theme.dark = dark;
+        Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    public function ensure-row(row: int) {
+        gallery.ensure-row(row);
+    }
+    public function set-scroll(y: length) {
+        gallery.set-scroll(y);
+    }
+    public function scroll-to-top() {
+        gallery.set-scroll(0px);
+    }
+    // Call after the rows model was reset.
+    public function reset-top() {
+        gallery.reset-top();
+    }
+
+    function zoom(steps: int) {
+        root.tile-size = clamp(root.tile-size + steps * 24, 96, 320);
+        root.tile-size-committed(root.tile-size);
+    }
+
+    keys := FocusScope {
+        init => {
+            self.focus();
+        }
+
+        key-pressed(e) => {
+            if root.viewer-open {
+                if e.text == Key.Escape || e.text == Key.Backspace {
+                    root.viewer-close();
+                    keys.focus();
+                } else if e.text == Key.LeftArrow || e.text == Key.PageUp || e.text == Key.UpArrow {
+                    root.viewer-step(-1);
+                } else if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == Key.DownArrow {
+                    root.viewer-step(1);
+                } else if e.text == Key.Home {
+                    root.viewer-jump(false);
+                } else if e.text == Key.End {
+                    root.viewer-jump(true);
+                } else if e.text == Key.Delete {
+                    viewer.ask-delete();
+                } else if (e.text == Key.Return || e.text == Key.Space) && root.viewer-is-video {
+                    root.viewer-play();
+                } else {
+                    return reject;
+                }
+                return accept;
+            }
+            if e.modifiers.control && e.text == "1" {
+                root.nav-select(0);
+                return accept;
+            }
+            if e.modifiers.control && e.text == "2" {
+                root.nav-select(1);
+                return accept;
+            }
+            if e.modifiers.control && e.text == "3" {
+                root.nav-select(2);
+                return accept;
+            }
+            if e.text == Key.F5 {
+                root.rescan();
+                return accept;
+            }
+            if e.text == "+" || e.text == "=" {
+                root.zoom(1);
+                return accept;
+            }
+            if e.text == "-" || e.text == "_" {
+                root.zoom(-1);
+                return accept;
+            }
+            if root.settings-open {
+                if e.text == Key.Escape {
+                    // back to the gallery view that was open
+                    root.nav-select(-1);
+                    return accept;
+                }
+                return reject;
+            }
+            if root.library-state != 1 || root.view-empty {
+                return reject;
+            }
+            if e.text == Key.LeftArrow {
+                root.grid-nav(0, gallery.page-rows);
+            } else if e.text == Key.RightArrow {
+                root.grid-nav(1, gallery.page-rows);
+            } else if e.text == Key.UpArrow {
+                root.grid-nav(2, gallery.page-rows);
+            } else if e.text == Key.DownArrow {
+                root.grid-nav(3, gallery.page-rows);
+            } else if e.text == Key.PageUp {
+                root.grid-nav(4, gallery.page-rows);
+            } else if e.text == Key.PageDown {
+                root.grid-nav(5, gallery.page-rows);
+            } else if e.text == Key.Home {
+                root.grid-nav(6, gallery.page-rows);
+            } else if e.text == Key.End {
+                root.grid-nav(7, gallery.page-rows);
+            } else if e.text == Key.Return || e.text == Key.Space {
+                root.grid-nav(8, gallery.page-rows);
+            } else if e.text == Key.Escape {
+                root.show-focus = false;
+            } else {
+                return reject;
+            }
+            accept
+        }
+
+        HorizontalLayout {
+            nav := NavPane {
+                width: root.nav-collapsed ? 48px : 256px;
+                animate width { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+                collapsed <=> root.nav-collapsed;
+                selected: root.selected-nav;
+                count-all: root.count-all;
+                count-photos: root.count-photos;
+                count-videos: root.count-videos;
+                folders: root.folders;
+                select(i) => {
+                    root.nav-select(i);
+                    keys.focus();
+                }
+                add-folder => { root.add-folder(); }
+                remove-folder(i) => { root.remove-folder(i); }
+                toggled(c) => { root.nav-toggled(c); }
+            }
+
+            // Content "card" on top of the base layer, Windows 11 style.
+            Rectangle {
+                horizontal-stretch: 1;
+                card := Rectangle {
+                    x: 0;
+                    y: 0;
+                    // Run past the right/bottom edges so only the top-left corner shows.
+                    width: parent.width + 2px;
+                    height: parent.height + 2px;
+                    background: Theme.layer;
+                    border-top-left-radius: 8px;
+                    border-width: 1px;
+                    border-color: Theme.layer-stroke;
+                    clip: true;
+
+                    VerticalLayout {
+                        padding-right: 2px;
+                        padding-bottom: 2px;
+
+                        // Top bar
+                        if !root.settings-open : HorizontalLayout {
+                            padding-left: 24px;
+                            padding-right: 16px;
+                            padding-top: 16px;
+                            padding-bottom: 8px;
+                            spacing: 8px;
+                            height: 76px;
+
+                            VerticalLayout {
+                                alignment: center;
+                                spacing: 0px;
+                                horizontal-stretch: 1;
+                                Text {
+                                    text: root.view-title;
+                                    font-family: Theme.display-font;
+                                    font-size: 28px;
+                                    font-weight: 600;
+                                    color: Theme.text;
+                                    overflow: elide;
+                                }
+
+                                HorizontalLayout {
+                                    spacing: 12px;
+                                    alignment: start;
+                                    Text {
+                                        text: root.library-state == 1 ? root.view-subtitle : "";
+                                        font-size: 13px;
+                                        color: Theme.text-secondary;
+                                        vertical-alignment: center;
+                                    }
+
+                                    if root.scanning && root.library-state == 1 : HorizontalLayout {
+                                        spacing: 6px;
+                                        Spinner {
+                                            width: 12px;
+                                            height: 12px;
+                                            indeterminate: true;
+                                        }
+
+                                        Text {
+                                            text: root.scan-text;
+                                            font-size: 12px;
+                                            color: Theme.text-tertiary;
+                                            vertical-alignment: center;
+                                        }
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                ComboBox {
+                                    width: 160px;
+                                    model: ["Date taken", "Date modified"];
+                                    current-index <=> root.sort-index;
+                                    enabled: root.library-state == 1;
+                                    selected => {
+                                        root.sort-selected(self.current-index);
+                                        keys.focus();
+                                    }
+                                }
+                            }
+
+                            Rectangle {
+                                width: 4px;
+                            }
+
+                            HorizontalLayout {
+                                spacing: 6px;
+                                Icon {
+                                    glyph: "\u{E71F}";
+                                    font-size: 12px;
+                                    color: Theme.text-secondary;
+                                    width: 16px;
+                                }
+
+                                VerticalLayout {
+                                    alignment: center;
+                                    Slider {
+                                        width: 110px;
+                                        minimum: 96;
+                                        maximum: 320;
+                                        value <=> root.tile-size;
+                                        enabled: root.library-state == 1;
+                                        released(v) => {
+                                            root.tile-size-committed(v);
+                                            keys.focus();
+                                        }
+                                    }
+                                }
+
+                                Icon {
+                                    glyph: "\u{E8A3}";
+                                    font-size: 16px;
+                                    color: Theme.text-secondary;
+                                    width: 18px;
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                IconButton {
+                                    glyph: "\u{E72C}";
+                                    label: "Rescan (F5)";
+                                    enabled: !root.scanning;
+                                    clicked => {
+                                        root.rescan();
+                                        keys.focus();
+                                    }
+                                }
+                            }
+                        }
+
+                        // Main area
+                        Rectangle {
+                            vertical-stretch: 1;
+
+                            gallery := Gallery {
+                                visible: !root.settings-open && root.library-state == 1 && !root.view-empty;
+                                rows: root.rows;
+                                tile-size: root.tile-size;
+                                focused-flat: root.focused-flat;
+                                show-focus: root.show-focus;
+                                sticky-title: root.sticky-title;
+                                sticky-subtitle: root.sticky-subtitle;
+                                columns-changed(c, px) => { root.columns-changed(c, px); }
+                                top-row-changed(r) => { root.top-row-changed(r); }
+                                tile-activated(f) => {
+                                    root.tile-activated(f);
+                                    keys.focus();
+                                }
+                            }
+
+                            if !root.settings-open && root.library-state == 0 : FirstScanState {
+                                progress-text: root.scan-text;
+                                progress: root.scan-progress;
+                            }
+
+                            if !root.settings-open && root.library-state == 2 : EmptyState {
+                                title: "No photos or videos yet";
+                                body: "Reel looks in your Pictures and Videos folders. Add another folder, like a camera backup or an external drive, to see more.";
+                                add-folder => { root.add-folder(); }
+                            }
+
+                            if !root.settings-open && root.library-state == 1 && root.view-empty : EmptyState {
+                                glyph: root.selected-nav == 2 ? "\u{E714}" : "\u{EB9F}";
+                                title: root.view-empty-text;
+                                body: root.selected-nav >= 10 ? "When this folder has photos or videos, they show up here." : "Photos and videos you add to your folders show up here automatically.";
+                                show-button: root.selected-nav >= 10;
+                                add-folder => { root.add-folder(); }
+                            }
+
+                            if root.settings-open : SettingsPage {
+                                sort-index <=> root.sort-index;
+                                tile-size <=> root.tile-size;
+                                folders: root.folders;
+                                version: root.version;
+                                mock: root.mock;
+                                sort-selected(i) => { root.sort-selected(i); }
+                                tile-size-committed(v) => { root.tile-size-committed(v); }
+                                add-folder => { root.add-folder(); }
+                                remove-folder(i) => { root.remove-folder(i); }
+                                rescan => { root.rescan(); }
+                            }
+                        }
+
+                        // Info bar for non-fatal errors
+                        if root.error-text != "" : Rectangle {
+                            height: 48px;
+                            Rectangle {
+                                x: 16px;
+                                y: 0;
+                                width: parent.width - 32px;
+                                height: 40px;
+                                border-radius: 6px;
+                                background: Theme.warning-bg;
+                                border-width: 1px;
+                                border-color: Theme.card-stroke;
+                                HorizontalLayout {
+                                    padding-left: 14px;
+                                    padding-right: 4px;
+                                    spacing: 12px;
+                                    Icon {
+                                        glyph: "\u{E7BA}";
+                                        color: Theme.warning-icon;
+                                        width: 16px;
+                                    }
+
+                                    Text {
+                                        text: root.error-text;
+                                        color: Theme.text;
+                                        font-size: 13px;
+                                        vertical-alignment: center;
+                                        overflow: elide;
+                                        horizontal-stretch: 1;
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        IconButton {
+                                            width: 32px;
+                                            height: 32px;
+                                            glyph: "\u{E711}";
+                                            glyph-size: 12px;
+                                            label: "Dismiss";
+                                            clicked => { root.dismiss-error(); }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        }
+
+        viewer := Viewer {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            open: root.viewer-open;
+            image: root.viewer-image;
+            title: root.viewer-title;
+            subtitle: root.viewer-subtitle;
+            details: root.viewer-details;
+            position: root.viewer-position;
+            error: root.viewer-error;
+            is-video: root.viewer-is-video;
+            duration: root.viewer-duration;
+            loading: root.viewer-loading;
+            has-prev: root.viewer-has-prev;
+            has-next: root.viewer-has-next;
+            close => {
+                root.viewer-close();
+                keys.focus();
+            }
+            step(d) => { root.viewer-step(d); }
+            reveal => { root.viewer-reveal(); }
+            delete-confirmed => { root.viewer-delete(); }
+            play => { root.viewer-play(); }
+        }
     }
 }

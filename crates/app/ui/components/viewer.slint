@@ -1,0 +1,354 @@
+// Full-window viewer layer. Always dark, whatever the app theme, so photos
+// are judged against neutral black.
+import { Button, Spinner } from "std-widgets.slint";
+import { Theme, Icon, IconButton, ToolbarButton } from "theme.slint";
+
+component NavArrow inherits Rectangle {
+    in property <string> glyph;
+    in property <bool> available;
+    in property <bool> reveal;
+    callback clicked;
+
+    width: 44px;
+    height: 44px;
+    border-radius: 22px;
+    background: ta.pressed ? #ffffff26 : ta.has-hover ? #2e2e2ef2 : #1f1f1fd9;
+    border-width: 1px;
+    border-color: #ffffff1f;
+    opacity: root.available && (root.reveal || ta.has-hover) ? 1 : 0;
+    animate opacity { duration: 150ms; }
+    accessible-role: button;
+    accessible-label: root.glyph == "\u{E76B}" ? "Previous" : "Next";
+
+    Icon {
+        glyph: root.glyph;
+        font-size: 14px;
+        color: white;
+    }
+
+    ta := TouchArea {
+        enabled: root.available;
+        clicked => { root.clicked(); }
+    }
+}
+
+export component Viewer inherits Rectangle {
+    in property <bool> open;
+    in property <image> image;
+    in property <string> title;
+    in property <string> subtitle;
+    in property <string> details;
+    in property <string> position;
+    in property <string> error;
+    in property <bool> is-video;
+    in property <string> duration;
+    in property <bool> loading;
+    in property <bool> has-prev;
+    in property <bool> has-next;
+    callback close;
+    callback step(int);
+    callback reveal;
+    callback delete-confirmed;
+    callback play;
+
+    public function ask-delete() {
+        confirm.show();
+    }
+
+    property <length> bar-height: 56px;
+    property <bool> chrome-visible: hover-area.has-hover;
+
+    background: #0b0b0b;
+    opacity: root.open ? 1 : 0;
+    visible: self.opacity > 0.01;
+    animate opacity { duration: 160ms; easing: ease-out; }
+
+    // Swallows clicks and tracks the mouse for the side arrows.
+    hover-area := TouchArea {
+        scroll-event(e) => {
+            if e.delta-y > 0 {
+                root.step(-1);
+            } else if e.delta-y < 0 {
+                root.step(1);
+            }
+            accept
+        }
+    }
+
+    // The picture
+    Image {
+        x: 0;
+        y: root.bar-height;
+        width: root.width;
+        height: root.height - root.bar-height - 36px;
+        source: root.image;
+        image-fit: contain;
+        accessible-role: AccessibleRole.image;
+        accessible-label: root.title;
+    }
+
+    // Videos play in the system player (M1).
+    if root.is-video : VerticalLayout {
+        alignment: center;
+        spacing: 14px;
+        y: root.bar-height;
+        height: root.height - root.bar-height - 36px;
+        HorizontalLayout {
+            alignment: center;
+            play := Rectangle {
+                width: 84px;
+                height: 84px;
+                border-radius: 42px;
+                background: play-ta.pressed ? #00000099 : play-ta.has-hover ? #000000b3 : #0000008c;
+                border-width: 2px;
+                border-color: play-ta.has-hover ? #ffffff : #ffffffb3;
+                drop-shadow-blur: 24px;
+                drop-shadow-color: #00000080;
+                accessible-role: button;
+                accessible-label: "Play video";
+                accessible-action-default => { root.play(); }
+                animate background, border-color { duration: 120ms; }
+                Icon {
+                    x: 4px;
+                    glyph: "\u{F5B0}";
+                    font-size: 30px;
+                    color: white;
+                }
+
+                play-ta := TouchArea {
+                    mouse-cursor: pointer;
+                    clicked => { root.play(); }
+                }
+            }
+        }
+
+        Text {
+            text: root.duration == "" ? "Opens in your video player" : root.duration + "  \u{00B7}  Opens in your video player";
+            color: #ffffffcc;
+            font-size: 13px;
+            horizontal-alignment: center;
+        }
+    }
+
+    if root.error != "" : Rectangle {
+        x: (parent.width - self.width) / 2;
+        y: parent.height - 96px;
+        width: min(520px, parent.width - 48px);
+        height: 40px;
+        border-radius: 6px;
+        background: #2b2b2bf0;
+        border-width: 1px;
+        border-color: #ffffff1a;
+        HorizontalLayout {
+            padding-left: 14px;
+            padding-right: 14px;
+            spacing: 10px;
+            Icon {
+                glyph: "\u{E783}";
+                color: #fce100;
+                width: 16px;
+            }
+
+            Text {
+                text: root.error;
+                color: white;
+                font-size: 13px;
+                vertical-alignment: center;
+                overflow: elide;
+            }
+        }
+    }
+
+    // Previous / next
+    NavArrow {
+        x: 16px;
+        y: (parent.height - self.height) / 2;
+        glyph: "\u{E76B}";
+        available: root.has-prev;
+        reveal: root.chrome-visible;
+        clicked => { root.step(-1); }
+    }
+
+    NavArrow {
+        x: parent.width - self.width - 16px;
+        y: (parent.height - self.height) / 2;
+        glyph: "\u{E76C}";
+        available: root.has-next;
+        reveal: root.chrome-visible;
+        clicked => { root.step(1); }
+    }
+
+    // Top bar
+    Rectangle {
+        y: 0;
+        height: root.bar-height;
+        background: #161616f2;
+        HorizontalLayout {
+            padding-left: 8px;
+            padding-right: 8px;
+            spacing: 6px;
+            alignment: stretch;
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    glyph: "\u{E72B}";
+                    label: "Back to gallery";
+                    foreground: white;
+                    hover-fill: #ffffff14;
+                    pressed-fill: #ffffff0a;
+                    clicked => { root.close(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                padding-left: 4px;
+                spacing: 1px;
+                horizontal-stretch: 1;
+                HorizontalLayout {
+                    spacing: 8px;
+                    Text {
+                        text: root.title;
+                        color: white;
+                        font-size: 14px;
+                        font-weight: 600;
+                        overflow: elide;
+                    }
+
+                    if root.loading && !root.is-video : Spinner {
+                        width: 14px;
+                        height: 14px;
+                        indeterminate: true;
+                    }
+                }
+
+                Text {
+                    text: root.subtitle;
+                    color: #ffffffa8;
+                    font-size: 12px;
+                    overflow: elide;
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                Text {
+                    text: root.details;
+                    color: #ffffff8c;
+                    font-size: 12px;
+                }
+            }
+
+            Rectangle {
+                width: 8px;
+            }
+
+            VerticalLayout {
+                alignment: center;
+                ToolbarButton {
+                    glyph: "\u{E838}";
+                    text: "Open file location";
+                    foreground: white;
+                    hover-fill: #ffffff14;
+                    pressed-fill: #ffffff0a;
+                    clicked => { root.reveal(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                delete-btn := ToolbarButton {
+                    glyph: "\u{E74D}";
+                    text: "Delete";
+                    foreground: white;
+                    hover-fill: #ffffff14;
+                    pressed-fill: #ffffff0a;
+                    clicked => { confirm.show(); }
+                }
+            }
+
+            VerticalLayout {
+                alignment: center;
+                IconButton {
+                    glyph: "\u{E711}";
+                    label: "Close";
+                    foreground: white;
+                    hover-fill: #c42b1c;
+                    pressed-fill: #c42b1ccc;
+                    clicked => { root.close(); }
+                }
+            }
+        }
+
+        Rectangle {
+            y: parent.height - 1px;
+            height: 1px;
+            background: #ffffff12;
+        }
+    }
+
+    // Position
+    Text {
+        y: parent.height - 28px;
+        height: 20px;
+        width: parent.width;
+        text: root.position;
+        color: #ffffff80;
+        font-size: 12px;
+        horizontal-alignment: center;
+    }
+
+    confirm := PopupWindow {
+        x: root.width - 340px;
+        y: root.bar-height + 4px;
+        width: 320px;
+        close-policy: close-on-click-outside;
+
+        // Flyouts follow the app theme, like WinUI.
+        Rectangle {
+            background: Theme.flyout;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.flyout-stroke;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #00000099;
+
+            VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text {
+                    text: "Delete this file?";
+                    color: Theme.text;
+                    font-size: 16px;
+                    font-weight: 600;
+                }
+
+                Text {
+                    text: "\u{201C}" + root.title + "\u{201D} will be moved to the Recycle Bin. You can restore it from there.";
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    padding-top: 8px;
+                    spacing: 8px;
+                    Button {
+                        text: "Delete";
+                        primary: true;
+                        clicked => {
+                            confirm.close();
+                            root.delete-confirmed();
+                        }
+                    }
+
+                    Button {
+                        text: "Cancel";
+                        clicked => { confirm.close(); }
+                    }
+                }
+            }
+        }
+    }
+}
