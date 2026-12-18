@@ -80,6 +80,11 @@ try {
     $priCfg = Join-Path $layout 'priconfig.xml'
     & $makepri createconfig /cf $priCfg /dq en-US /pv 10.0.0 /o | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'makepri createconfig failed' }
+    # Single package, not a bundle: keep every scale in one resources.pri
+    # instead of splitting them into resource packs that never get installed.
+    $cfg = [xml](Get-Content $priCfg -Raw)
+    $cfg.SelectNodes('//packaging') | ForEach-Object { [void]$_.ParentNode.RemoveChild($_) }
+    $cfg.Save($priCfg)
     & $makepri new /pr $layout /cf $priCfg /mn (Join-Path $layout 'AppxManifest.xml') /of (Join-Path $layout 'resources.pri') /o | Out-Null
     if ($LASTEXITCODE -ne 0) { throw 'makepri new failed' }
     Remove-Item $priCfg
