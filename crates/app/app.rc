@@ -3,8 +3,8 @@
 1 ICON "../../assets/instant-gallery.ico"
 
 1 VERSIONINFO
-FILEVERSION 0,2,0,0
-PRODUCTVERSION 0,2,0,0
+FILEVERSION 0,2,1,0
+PRODUCTVERSION 0,2,1,0
 FILEOS VOS_NT_WINDOWS32
 FILETYPE VFT_APP
 BEGIN
@@ -17,8 +17,8 @@ BEGIN
             VALUE "CompanyName", "Instant Gallery contributors"
             VALUE "InternalName", "instant-gallery"
             VALUE "OriginalFilename", "instant-gallery.exe"
-            VALUE "FileVersion", "0.2.0"
-            VALUE "ProductVersion", "0.2.0"
+            VALUE "FileVersion", "0.2.1"
+            VALUE "ProductVersion", "0.2.1"
             VALUE "LegalCopyright", "MIT License"
         END
     END

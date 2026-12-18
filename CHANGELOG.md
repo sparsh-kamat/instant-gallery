@@ -6,8 +6,10 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.2.1] - 2026-12-19
+
 ### Fixed
-- Grid thumbnails stay sharp at large tile sizes and on high-DPI screens.
+- Grid thumbnails stay sharp at large tile sizes and on high-DPI screens: the thumbnail size now follows the tile size and the display scale, and visible tiles are upgraded in place without flicker.
 
 ## [0.2.0] - 2026-12-18
 
@@ -43,5 +45,6 @@ First public release.
 - SQLite index for instant startup, with background rescan.
 - Settings page with an About section that includes the Slint attribution.
 
+[0.2.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.1
 [0.2.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.1.0

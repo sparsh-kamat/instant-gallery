@@ -1,6 +1,6 @@
 # Microsoft Store listing: Instant Gallery
 
-Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.2.0, language English (United States).
+Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.2.1, language English (United States).
 
 ## Product name
 
@@ -83,15 +83,13 @@ picture viewer
 ## What's new in this version (max 1,500 characters)
 
 ```
+Version 0.2.1
+- Sharper thumbnails: the grid now loads thumbnails at the size each tile is actually shown, so photos stay crisp at the largest tile size and on high-DPI screens. Tiles upgrade in place without flicker.
+
 Version 0.2.0
-- New folder tree in the sidebar: every folder that holds photos or videos, to any depth, with per-folder counts. One click opens and expands a folder, and the expanded state is remembered.
-- Photo zoom and pan in the viewer: Ctrl+wheel, plus and minus keys or the toolbar zoom control (up to 800%), double-click to switch between fit and 100%, drag to pan. Zooming in loads the full-resolution photo.
-- Grid zoom with Ctrl+wheel and clickable zoom buttons.
-- Confirmation before removing a folder from the app (your files are never touched).
-- Tooltips on the collapsed sidebar icons, hover outline on tiles, and a breadcrumb for nested folders.
-- Smoother sidebar collapse and expand.
-- Small windows: the sidebar collapses automatically and the toolbar adapts instead of being cut off.
-- Fixed: expanding the sidebar no longer scrolls the grid back to the top.
+- Folder tree in the sidebar with per-folder counts.
+- Photo zoom and pan in the viewer, up to 800%, with full-resolution detail.
+- Grid zoom with Ctrl+wheel, smoother sidebar, and a layout that adapts to small windows.
 ```
 
 ## Copyright and trademark info
@@ -181,7 +179,7 @@ The Store takes one trailer: the `.mp4` plus a thumbnail image.
 1. Pricing and availability: Free, all markets, visibility Public. No trial, no sale pricing.
 2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
 3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
-4. Packages: upload `dist\InstantGallery_0.2.0_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
+4. Packages: upload `dist\InstantGallery_0.2.1_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
 5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the six screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
 6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
 7. Review everything and press Submit to the Store.
