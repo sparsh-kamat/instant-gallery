@@ -314,6 +314,7 @@ impl App {
             // Only the zoomed item is interesting; a failure keeps the fitted picture.
             match result {
                 Ok(buffer) if current => {
+                    log::debug!("viewer: full-resolution image {}x{} arrived for {id}", buffer.width(), buffer.height());
                     let img = Image::from_rgba8(buffer);
                     self.viewer.borrow_mut().detail = Some((id, img.clone()));
                     ui.set_viewer_image(img);
@@ -363,6 +364,7 @@ impl App {
         let side = fw.max(fh).max(1);
         let k = (MAX_DETAIL as f64 / side as f64).min(1.0);
         let (w, h) = (((fw as f64 * k).round() as u32).max(1), ((fh as f64 * k).round() as u32).max(1));
+        log::debug!("viewer: full-resolution decode requested for {} at {w}x{h}", item.id);
         self.decoder.submit_first(DecodeJob { id: item.id, path: item.path.clone(), video: false, detail: true, width: w, height: h });
     }
 
