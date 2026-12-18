@@ -4,6 +4,24 @@ All notable changes to this project are documented here. The format follows
 [Keep a Changelog](https://keepachangelog.com/en/1.1.0/), and the project uses
 [Semantic Versioning](https://semver.org/).
 
+## [0.2.0] - 2026-12-18
+
+### Added
+- Folder tree in the sidebar: every folder that holds photos or videos, to any depth, with per-folder counts. One click opens and expands a folder; the expanded state is remembered.
+- Photo zoom and pan in the viewer: Ctrl+wheel, +/- keys or the toolbar zoom control (up to 800%), double-click to switch between fit and 100%, drag to pan. Zooming in loads the full-resolution photo.
+- Grid zoom with Ctrl+wheel and clickable zoom buttons.
+- Confirmation before removing a folder (your files are never touched).
+- Tooltips on the collapsed sidebar icons; hover outline on tiles.
+- Breadcrumb subtitle for nested folders.
+
+### Changed
+- Collapsing and expanding the sidebar is smooth: the grid is laid out once per toggle instead of on every animation frame.
+- Small windows: the sidebar collapses automatically below about 1000 px and the toolbar adapts instead of being cut off.
+- Settings: keyboard shortcuts moved above a more compact About section.
+
+### Fixed
+- Expanding the sidebar no longer scrolls the grid back to the top.
+
 ## [0.1.0] - 2026-12-18
 
 First public release.
@@ -20,4 +38,5 @@ First public release.
 - SQLite index for instant startup, with background rescan.
 - Settings page with an About section that includes the Slint attribution.
 
+[0.2.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.1.0
