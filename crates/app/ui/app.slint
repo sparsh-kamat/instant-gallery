@@ -256,7 +256,9 @@ export component AppWindow inherits Window {
                 y: 0;
                 height: parent.height;
                 width: root.nav-target;
-                animate width { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
+                // The short delay lets the one-off grid relayout frame land before the
+                // pane starts moving, so the motion has no jump at the start.
+                animate width { delay: 35ms; duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                 collapsed <=> root.nav-collapsed;
                 selected: root.selected-nav;
                 count-all: root.count-all;
