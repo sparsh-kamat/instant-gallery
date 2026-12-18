@@ -21,6 +21,7 @@ use anyhow::Result;
 use gallery_core::{MediaKind, Metadata, MetadataProvider};
 
 mod com;
+mod openwith;
 mod player;
 mod props;
 mod service;
@@ -30,6 +31,9 @@ mod thumb;
 mod wic;
 
 pub use com::{filetime_to_unix, is_cloud_placeholder};
+pub use openwith::{
+    is_packaged, open_default_apps_settings, open_with_registered, register_open_with, unregister_open_with,
+};
 pub use player::{PlayerEvent, VideoPlayer};
 #[doc(hidden)]
 pub use props::{read_metadata_with, StoreMode};
