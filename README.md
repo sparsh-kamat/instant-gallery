@@ -50,7 +50,7 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 
 ## Privacy
 
-Instant Gallery has no account, makes no network requests, and sends no telemetry. The index is stored locally in `%LOCALAPPDATA%\Instant Gallery`. Your files are only read, except when you choose Delete, which sends them to the Recycle Bin.
+Instant Gallery has no account, makes no network requests, and sends no telemetry. The index is stored locally in `%LOCALAPPDATA%\Instant Gallery`. Your files are only read, except when you choose Delete, which sends them to the Recycle Bin. See the full [privacy policy](PRIVACY.md).
 
 ## Install
 

@@ -22,6 +22,43 @@ jobs:
       - name: Build release binary
         run: cargo build --release -p instant-gallery --locked
 
+      - name: Check MSIX configuration
+        id: msix_cfg
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:MSIX_IDENTITY_NAME)) {
+            Write-Host "::notice::MSIX_IDENTITY_NAME repository variable is not set; skipping the MSIX package."
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+
+      - name: Build MSIX package
+        if: steps.msix_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          MSIX_IDENTITY_NAME: ${{ vars.MSIX_IDENTITY_NAME }}
+          MSIX_PUBLISHER: ${{ vars.MSIX_PUBLISHER }}
+          MSIX_PUBLISHER_DISPLAY_NAME: ${{ vars.MSIX_PUBLISHER_DISPLAY_NAME }}
+        run: |
+          ./scripts/build-msix.ps1 -SkipBuild `
+            -IdentityName $env:MSIX_IDENTITY_NAME `
+            -Publisher $env:MSIX_PUBLISHER `
+            -PublisherDisplayName $env:MSIX_PUBLISHER_DISPLAY_NAME `
+            -OutDir dist
+
+      # The MSIX is unsigned (the Microsoft Store signs it), so it is kept as a
+      # workflow artifact for uploading to Partner Center, not a public download.
+      - name: Upload MSIX for the Microsoft Store
+        if: steps.msix_cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v4
+        with:
+          name: store-msix-${{ github.ref_name }}
+          path: dist/*.msix
+          if-no-files-found: error
+
       - name: Package
         shell: pwsh
         run: |
@@ -32,7 +69,7 @@ jobs:
           Compress-Archive -Path target/release/instant-gallery.exe, LICENSE, README.md -DestinationPath $zip
           $lines = foreach ($f in $exe, $zip) {
             $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
-            "$h  $f"
+            "$h  $(Split-Path $f -Leaf)"
           }
           Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
 
