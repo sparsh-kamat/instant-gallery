@@ -130,6 +130,15 @@ pub struct GridModel {
     request: ThumbRequest,
 }
 
+/// Height of row `i`; must match the row heights in grid.slint.
+fn row_height(i: usize, row: &Row, tile_px: f32) -> f32 {
+    match row {
+        Row::Header { .. } if i == 0 => HEADER_FIRST,
+        Row::Header { .. } => HEADER,
+        Row::Tiles { .. } => tile_px + GAP,
+    }
+}
+
 impl GridModel {
     pub fn new(thumbs: Rc<RefCell<ThumbCache>>, request: ThumbRequest) -> Self {
         GridModel { st: RefCell::new(GridState { columns: 1, ..Default::default() }), notify: ModelNotify::default(), thumbs, request }
@@ -254,20 +263,31 @@ impl GridModel {
     /// Exact y offset of `row` and the total content height for a tile size.
     pub fn row_offset(&self, row: usize, tile_px: f32) -> (f32, f32) {
         let st = self.st.borrow();
-        let h = |i: usize, r: &Row| match r {
-            Row::Header { .. } if i == 0 => HEADER_FIRST,
-            Row::Header { .. } => HEADER,
-            Row::Tiles { .. } => tile_px + GAP,
-        };
         let mut y = 0.0;
         let mut total = 0.0;
         for (i, r) in st.rows.iter().enumerate() {
             if i == row {
                 y = total;
             }
-            total += h(i, r);
+            total += row_height(i, r, tile_px);
         }
         (y, total)
+    }
+
+    /// The last row of a page that starts at `row` and fills `height`
+    /// (the last row may be cut off).
+    pub fn last_row_covering(&self, row: usize, height: f32, tile_px: f32) -> usize {
+        let st = self.st.borrow();
+        let mut covered = 0.0;
+        let mut last = row;
+        for (i, r) in st.rows.iter().enumerate().skip(row) {
+            last = i;
+            covered += row_height(i, r, tile_px);
+            if covered >= height {
+                break;
+            }
+        }
+        last
     }
 
     /// Keyboard navigation. Returns the new flat position.

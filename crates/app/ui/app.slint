@@ -2,6 +2,8 @@
 import { ComboBox, Slider, Spinner, Palette } from "std-widgets.slint";
 import { Theme, Icon, IconButton } from "components/theme.slint";
 import { NavPane, FolderEntry } from "components/nav.slint";
+import { ConfirmDialog } from "components/dialogs.slint";
+import { TipBubble } from "components/tip.slint";
 import { Gallery, RowData, TileData } from "components/grid.slint";
 import { FirstScanState, EmptyState } from "components/states.slint";
 import { Viewer, Video } from "components/viewer.slint";
@@ -24,8 +26,22 @@ export component AppWindow inherits Window {
     in property <string> version;
     in property <bool> mock;
     in-out property <bool> nav-collapsed;
+    // Narrow windows show the icon rail whatever the saved preference is
+    // (the preference itself is left alone and applies again when wide).
+    property <bool> narrow: root.width < 1000px;
+    // The user opened the full pane in a narrow window.
+    property <bool> nav-peek;
+    property <bool> nav-rail: root.narrow ? !root.nav-peek : root.nav-collapsed;
     // Width the nav pane is heading to (its own width follows with an animation).
-    property <length> nav-target: root.nav-collapsed ? 48px : 256px;
+    property <length> nav-target: root.nav-rail ? 48px : 256px;
+    // Folder waiting for the "Remove folder?" confirmation.
+    property <string> remove-path;
+    property <string> remove-name;
+    property <bool> remove-ask;
+    property <length> wheel-accum;
+    changed narrow => {
+        root.nav-peek = false;
+    }
     in-out property <int> selected-nav: 0;
     in-out property <bool> settings-open;
     in property <string> count-all: "0";
@@ -51,6 +67,7 @@ export component AppWindow inherits Window {
     in property <string> sticky-subtitle;
     in property <string> error-text;
     out property <int> columns: gallery.columns;
+    out property <length> grid-view-height: gallery.view-height;
 
     in property <bool> viewer-open;
     in property <image> viewer-image;
@@ -105,6 +122,12 @@ export component AppWindow inherits Window {
     // Call after the rows model was reset.
     public function reset-top() {
         gallery.reset-top();
+    }
+
+    function ask-remove(path: string, name: string) {
+        root.remove-path = path;
+        root.remove-name = name;
+        root.remove-ask = true;
     }
 
     function zoom(steps: int) {
@@ -248,8 +271,9 @@ export component AppWindow inherits Window {
         }
 
         // The nav animates its width, but the gallery lays out for the nav's
-        // final width straight away and is only clipped by the moving edge, so
-        // the grid is laid out once per toggle instead of once per frame.
+        // final width straight away and is only clipped by the moving edge (it
+        // stays anchored to the card's left edge), so the grid is laid out once
+        // per toggle instead of once per frame.
         Rectangle {
             nav := NavPane {
                 x: 0;
@@ -259,7 +283,7 @@ export component AppWindow inherits Window {
                 // The short delay lets the one-off grid relayout frame land before the
                 // pane starts moving, so the motion has no jump at the start.
                 animate width { delay: 35ms; duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
-                collapsed <=> root.nav-collapsed;
+                collapsed: root.nav-rail;
                 selected: root.selected-nav;
                 count-all: root.count-all;
                 count-photos: root.count-photos;
@@ -275,8 +299,15 @@ export component AppWindow inherits Window {
                     keys.focus();
                 }
                 toggle-folder(p) => { root.toggle-folder(p); }
-                remove-folder(p) => { root.remove-folder(p); }
-                toggled(c) => { root.nav-toggled(c); }
+                remove-folder(p, n) => { root.ask-remove(p, n); }
+                toggle-requested => {
+                    if root.narrow {
+                        root.nav-peek = !root.nav-peek;
+                    } else {
+                        root.nav-collapsed = !root.nav-collapsed;
+                        root.nav-toggled(root.nav-collapsed);
+                    }
+                }
             }
 
             // Content "card" on top of the base layer, Windows 11 style.
@@ -298,7 +329,7 @@ export component AppWindow inherits Window {
                     clip: true;
 
                     VerticalLayout {
-                        x: root.nav-target - nav.width;
+                        x: 0;
                         y: 0;
                         width: root.width - root.nav-target + 2px;
                         height: parent.height;
@@ -335,6 +366,7 @@ export component AppWindow inherits Window {
                                         font-size: 13px;
                                         color: Theme.text-secondary;
                                         vertical-alignment: center;
+                                        overflow: elide;
                                     }
 
                                     if root.scanning && root.library-state == 1 : HorizontalLayout {
@@ -358,7 +390,7 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 ComboBox {
-                                    width: 160px;
+                                    width: root.width < 900px ? 136px : 160px;
                                     model: ["Date taken", "Date modified"];
                                     current-index <=> root.sort-index;
                                     enabled: root.library-state == 1;
@@ -374,15 +406,25 @@ export component AppWindow inherits Window {
                             }
 
                             HorizontalLayout {
-                                spacing: 6px;
-                                Icon {
-                                    glyph: "\u{E71F}";
-                                    font-size: 12px;
-                                    color: Theme.text-secondary;
-                                    width: 16px;
+                                spacing: 2px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        width: 28px;
+                                        height: 28px;
+                                        glyph: "\u{E71F}";
+                                        glyph-size: 12px;
+                                        label: "Smaller thumbnails (\u{2212})";
+                                        enabled: root.library-state == 1 && root.tile-size > 96;
+                                        clicked => {
+                                            root.zoom(-1);
+                                            keys.focus();
+                                        }
+                                    }
                                 }
 
-                                VerticalLayout {
+                                // The slider gives way in narrow windows; the buttons stay.
+                                if root.width >= 800px : VerticalLayout {
                                     alignment: center;
                                     Slider {
                                         width: 110px;
@@ -397,11 +439,20 @@ export component AppWindow inherits Window {
                                     }
                                 }
 
-                                Icon {
-                                    glyph: "\u{E8A3}";
-                                    font-size: 16px;
-                                    color: Theme.text-secondary;
-                                    width: 18px;
+                                VerticalLayout {
+                                    alignment: center;
+                                    IconButton {
+                                        width: 28px;
+                                        height: 28px;
+                                        glyph: "\u{E8A3}";
+                                        glyph-size: 16px;
+                                        label: "Larger thumbnails (+)";
+                                        enabled: root.library-state == 1 && root.tile-size < 320;
+                                        clicked => {
+                                            root.zoom(1);
+                                            keys.focus();
+                                        }
+                                    }
                                 }
                             }
 
@@ -432,6 +483,14 @@ export component AppWindow inherits Window {
                                 sticky-title: root.sticky-title;
                                 sticky-subtitle: root.sticky-subtitle;
                                 columns-changed(c, px) => { root.columns-changed(c, px); }
+                                zoom-wheel(d) => {
+                                    // One step per wheel notch (a notch is about 120 px).
+                                    root.wheel-accum += d;
+                                    if abs(root.wheel-accum) >= 60px {
+                                        root.zoom(root.wheel-accum > 0px ? 1 : -1);
+                                        root.wheel-accum = 0px;
+                                    }
+                                }
                                 top-row-changed(r) => { root.top-row-changed(r); }
                                 tile-activated(f) => {
                                     root.tile-activated(f);
@@ -467,7 +526,7 @@ export component AppWindow inherits Window {
                                 sort-selected(i) => { root.sort-selected(i); }
                                 tile-size-committed(v) => { root.tile-size-committed(v); }
                                 add-folder => { root.add-folder(); }
-                                remove-folder(p) => { root.remove-folder(p); }
+                                remove-folder(p, n) => { root.ask-remove(p, n); }
                                 rescan => { root.rescan(); }
                             }
                         }
@@ -522,6 +581,13 @@ export component AppWindow inherits Window {
             }
         }
 
+        // Icon-rail tooltips (drawn here because the nav pane clips its content).
+        if root.nav-rail && nav.tip-text != "" : TipBubble {
+            x: 52px;
+            y: nav.tip-y - self.height / 2;
+            text: nav.tip-text;
+        }
+
         viewer := Viewer {
             x: 0;
             y: 0;
@@ -550,6 +616,25 @@ export component AppWindow inherits Window {
                 keys.focus();
             }
             play => { root.viewer-play(); }
+        }
+
+        if root.remove-ask : ConfirmDialog {
+            x: 0;
+            y: 0;
+            width: root.width;
+            height: root.height;
+            title: "Remove \u{201C}" + root.remove-name + "\u{201D}?";
+            body: "Instant Gallery will stop showing this folder. Your files stay where they are.";
+            confirm-text: "Remove";
+            confirmed => {
+                root.remove-ask = false;
+                root.remove-folder(root.remove-path);
+                keys.focus();
+            }
+            cancelled => {
+                root.remove-ask = false;
+                keys.focus();
+            }
         }
     }
 }

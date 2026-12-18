@@ -1,6 +1,6 @@
 //! Small helpers: formatting, colours, pixel buffers.
 
-use std::path::Path;
+use std::path::{Path, PathBuf};
 
 use chrono::{Local, TimeZone};
 use gallery_win::Rgba;
@@ -80,6 +80,26 @@ pub fn folder_name(path: &Path) -> String {
     }
 }
 
+/// Where a subfolder sits, for the header subtitle: the folder names from its
+/// root down to its parent joined with ` › ` (`"Pictures › Camera Roll"`). Long
+/// trails keep the root and the parent and elide the middle. `None` for a root.
+pub fn folder_trail(roots: &[PathBuf], path: &Path) -> Option<String> {
+    let root = roots.iter().filter(|r| path.starts_with(r) && path != r.as_path()).max_by_key(|r| r.components().count())?;
+    let mut parts = vec![folder_name(root)];
+    if let Ok(rel) = path.strip_prefix(root) {
+        let names: Vec<String> = rel.components().map(|c| c.as_os_str().to_string_lossy().into_owned()).collect();
+        // Everything between the root and the folder itself.
+        parts.extend(names[..names.len().saturating_sub(1)].iter().cloned());
+    }
+    if parts.len() > 3 {
+        let last = parts.pop().unwrap_or_default();
+        parts.truncate(1);
+        parts.push("\u{2026}".to_string());
+        parts.push(last);
+    }
+    Some(parts.join(" \u{203A} "))
+}
+
 /// Copy a decoded bitmap into a Slint pixel buffer. Rejects inconsistent sizes
 /// instead of panicking.
 pub fn to_pixel_buffer(img: &Rgba) -> anyhow::Result<SharedPixelBuffer<Rgba8Pixel>> {
@@ -151,5 +171,17 @@ mod tests {
         assert_eq!(duration(3_725_000), "1:02:05");
         assert_eq!(items_label(1), "1 item");
         assert_eq!(file_size(1536), "1.5 KB");
+    }
+
+    #[test]
+    fn folder_trails() {
+        let roots = vec![PathBuf::from("C:/Users/me/Pictures"), PathBuf::from("D:/Backup")];
+        let trail = |p: &str| folder_trail(&roots, Path::new(p));
+        assert_eq!(trail("C:/Users/me/Pictures"), None);
+        assert_eq!(trail("C:/Users/me/Pictures/2022"), Some("Pictures".to_string()));
+        assert_eq!(trail("C:/Users/me/Pictures/Camera Roll/2022"), Some("Pictures \u{203A} Camera Roll".to_string()));
+        assert_eq!(trail("C:/Users/me/Pictures/a/b/c"), Some("Pictures \u{203A} a \u{203A} b".to_string()));
+        assert_eq!(trail("C:/Users/me/Pictures/a/b/c/d"), Some("Pictures \u{203A} \u{2026} \u{203A} c".to_string()));
+        assert_eq!(trail("E:/elsewhere"), None);
     }
 }

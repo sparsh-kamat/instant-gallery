@@ -1,0 +1,92 @@
+// Modal confirmation dialog: a dimmed scrim over the window and a flyout-style
+// card. Esc cancels, Enter confirms, a click outside cancels. Instantiate it
+// only while it should be shown (it takes the keyboard focus when created).
+import { Button } from "std-widgets.slint";
+import { Theme } from "theme.slint";
+
+export component ConfirmDialog inherits Rectangle {
+    in property <string> title;
+    in property <string> body;
+    in property <string> confirm-text: "OK";
+    in property <string> cancel-text: "Cancel";
+    callback confirmed;
+    callback cancelled;
+
+    background: #00000066;
+    accessible-role: none;
+
+    init => {
+        keys.focus();
+    }
+
+    keys := FocusScope {
+        key-pressed(e) => {
+            if e.text == Key.Escape {
+                root.cancelled();
+                return accept;
+            }
+            if e.text == Key.Return {
+                root.confirmed();
+                return accept;
+            }
+            // Modal: keep other keys from reaching the window behind.
+            accept
+        }
+
+        TouchArea {
+            clicked => { root.cancelled(); }
+        }
+
+        Rectangle {
+            width: min(380px, parent.width - 48px);
+            height: content.preferred-height;
+            x: (parent.width - self.width) / 2;
+            y: min(parent.height * 0.25, 160px);
+            background: Theme.flyout;
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: Theme.flyout-stroke;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 8px;
+            drop-shadow-color: #00000099;
+            accessible-role: none;
+
+            // Clicks on the card itself don't reach the scrim.
+            TouchArea { }
+
+            content := VerticalLayout {
+                padding: 18px;
+                spacing: 10px;
+                Text {
+                    text: root.title;
+                    color: Theme.text;
+                    font-size: 16px;
+                    font-weight: 600;
+                    wrap: word-wrap;
+                }
+
+                Text {
+                    text: root.body;
+                    color: Theme.text-secondary;
+                    font-size: 13px;
+                    wrap: word-wrap;
+                }
+
+                HorizontalLayout {
+                    padding-top: 8px;
+                    spacing: 8px;
+                    Button {
+                        text: root.confirm-text;
+                        primary: true;
+                        clicked => { root.confirmed(); }
+                    }
+
+                    Button {
+                        text: root.cancel-text;
+                        clicked => { root.cancelled(); }
+                    }
+                }
+            }
+        }
+    }
+}

@@ -27,6 +27,7 @@ component TileView inherits Rectangle {
     in property <TileData> tile;
     in property <bool> focused;
     callback activated(int);
+    callback zoom-wheel(length);
 
     accessible-role: button;
     accessible-label: root.tile.is-video ? "Video, " + root.tile.duration : "Photo";
@@ -35,6 +36,13 @@ component TileView inherits Rectangle {
     ta := TouchArea {
         mouse-cursor: pointer;
         clicked => { root.activated(root.tile.flat); }
+        scroll-event(e) => {
+            if e.modifiers.control {
+                root.zoom-wheel(e.delta-y);
+                return accept;
+            }
+            reject
+        }
 
         Rectangle {
             border-radius: 4px;
@@ -59,10 +67,13 @@ component TileView inherits Rectangle {
                 color: Theme.text-tertiary;
             }
 
-            // hover / press veil
+            // Hover / press feedback: a light veil and a 1px edge (no layout shift).
             Rectangle {
                 background: ta.pressed ? #0000002e : ta.has-hover ? #ffffff17 : transparent;
-                animate background { duration: 120ms; }
+                border-radius: 4px;
+                border-width: 1px;
+                border-color: ta.has-hover && !ta.pressed ? (Theme.dark ? #ffffff59 : #00000047) : transparent;
+                animate background, border-color { duration: 83ms; }
             }
 
             if root.tile.is-video : Rectangle {
@@ -134,11 +145,14 @@ export component Gallery inherits Rectangle {
     out property <int> columns: max(1, floor((root.inner-width + root.gap) / (root.tile-size * 1px + root.gap)));
     out property <length> tile-px: (root.inner-width - (root.columns - 1) * root.gap) / root.columns;
     out property <int> page-rows: max(1, floor(list.visible-height / (root.tile-px + root.gap)));
+    out property <length> view-height: list.visible-height;
     out property <bool> scrolled: list.content-y < -2px;
     // Last row reported through top-row-changed (-1: none since the last reset).
     in-out property <int> reported-top: -1;
 
     callback columns-changed(int, length);
+    // Ctrl + mouse wheel over the grid (vertical delta).
+    callback zoom-wheel(length);
     callback tile-activated(int);
     callback top-row-changed(int);
 
@@ -184,6 +198,17 @@ export component Gallery inherits Rectangle {
                 }
             }
 
+            // Behind the content: lets Ctrl + wheel zoom from the gaps and headers too.
+            TouchArea {
+                scroll-event(e) => {
+                    if e.modifiers.control {
+                        root.zoom-wheel(e.delta-y);
+                        return accept;
+                    }
+                    reject
+                }
+            }
+
             if row.is-header : HorizontalLayout {
                 padding-left: root.side-pad;
                 padding-right: root.side-pad;
@@ -216,6 +241,7 @@ export component Gallery inherits Rectangle {
                     tile: tile;
                     focused: root.show-focus && tile.flat == root.focused-flat;
                     activated(f) => { root.tile-activated(f); }
+                    zoom-wheel(d) => { root.zoom-wheel(d); }
                 }
             }
         }

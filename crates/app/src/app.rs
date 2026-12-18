@@ -13,7 +13,7 @@ use std::thread;
 use gallery_core::folders::{self, FolderNode};
 use gallery_core::library::{decode_roots, encode_roots, LibraryEvent};
 use gallery_core::{Filter, MediaItem, MediaKind, SortKey};
-use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
+use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
 use crate::backend::{keys, Backend, Platform, Startup};
 use crate::grid::{GridModel, Nav, ThumbCache};
@@ -386,8 +386,16 @@ impl App {
             View::Videos => ("Videos".to_string(), if n == 1 { "video" } else { "videos" }),
             View::Folder(p) => (util::folder_name(p), if n == 1 { "item" } else { "items" }),
         };
+        let count = format!("{} {noun}", util::thousands(n));
+        let trail = match &*self.view.borrow() {
+            View::Folder(p) => util::folder_trail(&self.roots.borrow(), p),
+            _ => None,
+        };
         ui.set_view_title(title.into());
-        ui.set_view_subtitle(format!("{} {noun}", util::thousands(n)).into());
+        ui.set_view_subtitle(match trail {
+            Some(t) => format!("{t} \u{00B7} {count}"),
+            None => count,
+        }.into());
         ui.set_view_empty(n == 0);
         let empty_text = match &*self.view.borrow() {
             View::Photos => "No photos here yet",
@@ -534,19 +542,41 @@ impl App {
         }
         let Some(ui) = self.ui.upgrade() else { return };
         ui.invoke_reset_top();
-        // Keep roughly the same photos at the top of the window.
+        // Keep the same photos at the top of the window. The ListView only
+        // knows its new height after a layout pass, and a scroll offset set
+        // before that is clamped (deep positions fell back to the top), so
+        // the scroll is applied on the next event-loop turn.
         match anchor.and_then(|f| self.grid.row_of_flat(f)) {
             Some(row) => {
                 self.top_row.set(row);
-                let rows = self.grid.row_count().max(1);
-                let (_, total) = self.grid.row_offset(row, self.tile_px.get());
-                let avg = total / rows as f32;
-                ui.invoke_set_scroll(-(row as f32 * avg));
-                ui.invoke_ensure_row(row as i32);
+                slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+                    with_app(|a| a.restore_scroll(columns, row));
+                });
             }
             None => self.top_row.set(0),
         }
         self.update_sticky();
+    }
+
+    /// Scroll `row` to the top after a column change (see `columns_changed`).
+    fn restore_scroll(&self, columns: usize, row: usize) {
+        if self.columns.get() != columns {
+            return; // superseded by a newer relayout
+        }
+        let Some(ui) = self.ui.upgrade() else { return };
+        let tile_px = self.tile_px.get();
+        let height = ui.get_grid_view_height();
+        // Near the top the ListView's own row positions are exact.
+        if row < 3 {
+            let (y, _) = self.grid.row_offset(row, tile_px);
+            ui.invoke_set_scroll(-y);
+        } else {
+            // Further down, let the ListView place a row it has not laid out
+            // yet: bottom-aligning the last row of a page that starts at `row`
+            // leaves `row` as the one at the top edge.
+            ui.invoke_set_scroll(0.0);
+            ui.invoke_ensure_row(self.grid.last_row_covering(row, height, tile_px) as i32);
+        }
     }
 
     pub fn top_row_changed(&self, row: i32) {

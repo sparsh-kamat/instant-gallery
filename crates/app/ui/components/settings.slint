@@ -68,7 +68,7 @@ export component SettingsPage inherits Rectangle {
     callback sort-selected(int);
     callback tile-size-committed(float);
     callback add-folder;
-    callback remove-folder(string);
+    callback remove-folder(string, string);
     callback rescan;
 
     ScrollView {
@@ -109,9 +109,15 @@ export component SettingsPage inherits Rectangle {
                 border-width: 1px;
                 border-color: Theme.card-stroke;
                 HorizontalLayout {
-                    padding-left: 54px;
+                    padding-left: 18px;
                     padding-right: 10px;
-                    spacing: 12px;
+                    spacing: 16px;
+                    Icon {
+                        glyph: "\u{E8B7}";
+                        font-size: 18px;
+                        width: 20px;
+                    }
+
                     VerticalLayout {
                         alignment: center;
                         horizontal-stretch: 1;
@@ -135,7 +141,7 @@ export component SettingsPage inherits Rectangle {
                             glyph: "\u{E74D}";
                             glyph-size: 14px;
                             label: "Remove " + folder.name;
-                            clicked => { root.remove-folder(folder.path); }
+                            clicked => { root.remove-folder(folder.path, folder.name); }
                         }
                     }
                 }
@@ -199,6 +205,16 @@ export component SettingsPage inherits Rectangle {
             }
 
             SectionLabel {
+                text: "Help";
+            }
+
+            Card {
+                glyph: "\u{E765}";
+                title: "Keyboard shortcuts";
+                description: "Ctrl+1 / 2 / 3: All, Photos, Videos  \u{00B7}  Arrows: move  \u{00B7}  Enter: open  \u{00B7}  Esc: close  \u{00B7}  Delete: Recycle Bin  \u{00B7}  F5: rescan  \u{00B7}  + / \u{2212} or Ctrl+mouse wheel: thumbnail size";
+            }
+
+            SectionLabel {
                 text: "About";
             }
 
@@ -209,21 +225,15 @@ export component SettingsPage inherits Rectangle {
             }
 
             Rectangle {
-                height: 120px;
+                height: 72px;
                 border-radius: 6px;
                 background: Theme.card;
                 border-width: 1px;
                 border-color: Theme.card-stroke;
                 AboutSlint {
                     width: parent.width - 36px;
-                    height: parent.height - 16px;
+                    height: parent.height - 8px;
                 }
-            }
-
-            Card {
-                glyph: "\u{E765}";
-                title: "Keyboard shortcuts";
-                description: "Ctrl+1 / 2 / 3: All, Photos, Videos  \u{00B7}  Arrows: move  \u{00B7}  Enter: open  \u{00B7}  Esc: close  \u{00B7}  Delete: Recycle Bin  \u{00B7}  F5: rescan";
             }
         }
     }

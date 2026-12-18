@@ -1,0 +1,25 @@
+// Tooltip bubble (same look as the viewer's control tips). The owner decides
+// when and where to show it.
+import { Theme } from "theme.slint";
+
+export component TipBubble inherits Rectangle {
+    in property <string> text;
+
+    width: tip-text.preferred-width + 16px;
+    height: 26px;
+    border-radius: 4px;
+    background: #2b2b2bf7;
+    border-width: 1px;
+    border-color: #ffffff1f;
+    drop-shadow-blur: 8px;
+    drop-shadow-offset-y: 2px;
+    drop-shadow-color: #00000066;
+
+    tip-text := Text {
+        text: root.text;
+        color: white;
+        font-size: 12px;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+}

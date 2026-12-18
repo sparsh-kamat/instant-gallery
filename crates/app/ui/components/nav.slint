@@ -19,6 +19,10 @@ component NavItem inherits Rectangle {
     in property <bool> selected;
     in property <bool> collapsed;
     callback clicked;
+    // Rail tooltip: asked for after a short hover, with the item's centre in window coordinates.
+    callback show-tip(length);
+    callback hide-tip;
+    property <bool> tip-ready;
 
     height: 36px;
     border-radius: 4px;
@@ -40,8 +44,26 @@ component NavItem inherits Rectangle {
         animate height { duration: 167ms; easing: ease-out; }
     }
 
+    Timer {
+        interval: 500ms;
+        running: ta.has-hover && root.collapsed && !root.tip-ready;
+        triggered => {
+            root.tip-ready = true;
+            root.show-tip(root.absolute-position.y + root.height / 2);
+        }
+    }
+
     ta := TouchArea {
-        clicked => { root.clicked(); }
+        changed has-hover => {
+            if !self.has-hover {
+                root.tip-ready = false;
+                root.hide-tip();
+            }
+        }
+        clicked => {
+            root.hide-tip();
+            root.clicked();
+        }
 
         Icon {
             x: 10px;
@@ -80,7 +102,10 @@ component FolderRow inherits Rectangle {
     property <bool> selected: root.active && root.entry.selected;
     callback select;
     callback toggle;
-    callback remove;
+    callback remove(string);
+    callback show-tip(length);
+    callback hide-tip;
+    property <bool> tip-ready;
 
     property <length> indent: min(root.entry.depth, 8) * 12px;
     // The icon rail shows root folders only.
@@ -116,8 +141,26 @@ component FolderRow inherits Rectangle {
             animate height { duration: 167ms; easing: ease-out; }
         }
 
+        Timer {
+            interval: 500ms;
+            running: ta.has-hover && root.collapsed && !root.tip-ready;
+            triggered => {
+                root.tip-ready = true;
+                root.show-tip(root.absolute-position.y + 18px);
+            }
+        }
+
         ta := TouchArea {
-            clicked => { root.select(); }
+            changed has-hover => {
+                if !self.has-hover {
+                    root.tip-ready = false;
+                    root.hide-tip();
+                }
+            }
+            clicked => {
+                root.hide-tip();
+                root.select();
+            }
 
             Icon {
                 x: root.collapsed ? 10px : root.indent + 28px;
@@ -182,7 +225,7 @@ component FolderRow inherits Rectangle {
                 }
 
                 remove-area := TouchArea {
-                    clicked => { root.remove(); }
+                    clicked => { root.remove(root.entry.name); }
                 }
             }
         }
@@ -190,7 +233,10 @@ component FolderRow inherits Rectangle {
 }
 
 export component NavPane inherits Rectangle {
-    in-out property <bool> collapsed;
+    in property <bool> collapsed;
+    // Tooltip request for the icon rail (the window draws it, outside this clipped pane).
+    in-out property <string> tip-text;
+    in-out property <length> tip-y;
     in property <int> selected;
     in property <string> count-all;
     in property <string> count-photos;
@@ -200,10 +246,14 @@ export component NavPane inherits Rectangle {
     callback add-folder;
     callback select-folder(string);
     callback toggle-folder(string);
-    callback remove-folder(string);
-    callback toggled(bool);
+    callback remove-folder(string, string);
+    callback toggle-requested;
 
     clip: true;
+
+    changed collapsed => {
+        root.tip-text = "";
+    }
 
     VerticalLayout {
         padding: 4px;
@@ -218,10 +268,7 @@ export component NavPane inherits Rectangle {
                 width: 40px;
                 glyph: "\u{E700}";
                 label: root.collapsed ? "Expand navigation" : "Collapse navigation";
-                clicked => {
-                    root.collapsed = !root.collapsed;
-                    root.toggled(root.collapsed);
-                }
+                clicked => { root.toggle-requested(); }
             }
 
             Text {
@@ -245,6 +292,11 @@ export component NavPane inherits Rectangle {
             selected: root.selected == 0;
             collapsed: root.collapsed;
             clicked => { root.select(0); }
+            show-tip(y) => {
+                root.tip-text = "All";
+                root.tip-y = y;
+            }
+            hide-tip => { root.tip-text = ""; }
         }
 
         NavItem {
@@ -254,6 +306,11 @@ export component NavPane inherits Rectangle {
             selected: root.selected == 1;
             collapsed: root.collapsed;
             clicked => { root.select(1); }
+            show-tip(y) => {
+                root.tip-text = "Photos";
+                root.tip-y = y;
+            }
+            hide-tip => { root.tip-text = ""; }
         }
 
         NavItem {
@@ -263,6 +320,11 @@ export component NavPane inherits Rectangle {
             selected: root.selected == 2;
             collapsed: root.collapsed;
             clicked => { root.select(2); }
+            show-tip(y) => {
+                root.tip-text = "Videos";
+                root.tip-y = y;
+            }
+            hide-tip => { root.tip-text = ""; }
         }
 
         Rectangle {
@@ -301,13 +363,23 @@ export component NavPane inherits Rectangle {
                     collapsed: root.collapsed;
                     select => { root.select-folder(folder.path); }
                     toggle => { root.toggle-folder(folder.path); }
-                    remove => { root.remove-folder(folder.path); }
+                    remove(name) => { root.remove-folder(folder.path, name); }
+                    show-tip(y) => {
+                        root.tip-text = folder.name;
+                        root.tip-y = y;
+                    }
+                    hide-tip => { root.tip-text = ""; }
                 }
                 NavItem {
                     glyph: "\u{E710}";
                     label: "Add folder";
                     collapsed: root.collapsed;
                     clicked => { root.add-folder(); }
+                    show-tip(y) => {
+                        root.tip-text = "Add folder";
+                        root.tip-y = y;
+                    }
+                    hide-tip => { root.tip-text = ""; }
                 }
             }
         }
@@ -318,6 +390,11 @@ export component NavPane inherits Rectangle {
             selected: root.selected == 99;
             collapsed: root.collapsed;
             clicked => { root.select(99); }
+            show-tip(y) => {
+                root.tip-text = "Settings";
+                root.tip-y = y;
+            }
+            hide-tip => { root.tip-text = ""; }
         }
     }
 }
