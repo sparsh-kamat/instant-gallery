@@ -416,7 +416,11 @@ impl App {
             _ => None,
         };
         ui.set_view_title(title.into());
+        // The count comes first for an opened folder: its full path is long
+        // and gets elided.
+        let opened = self.in_opened_view();
         ui.set_view_subtitle(match trail {
+            Some(t) if opened => format!("{count} \u{00B7} {t}"),
             Some(t) => format!("{t} \u{00B7} {count}"),
             None => count,
         }.into());

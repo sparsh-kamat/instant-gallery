@@ -93,7 +93,12 @@ impl App {
         ui.set_settings_open(false);
         self.regroup(false);
         self.show_viewer_at(0);
-        log::info!("opened {} in the viewer ({:?} after startup work began)", file.display(), started.elapsed());
+        log::info!(
+            "opened {} in the viewer: {:?} for the item, {:?} since the process started",
+            file.display(),
+            started.elapsed(),
+            util::since_start()
+        );
 
         // The rest of the folder, off the UI thread.
         let (listing_dir, platform) = (dir.clone(), self.platform);

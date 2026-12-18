@@ -6,6 +6,18 @@ use chrono::{Local, TimeZone};
 use gallery_win::Rgba;
 use slint::{Rgba8Pixel, SharedPixelBuffer};
 
+static START: std::sync::OnceLock<std::time::Instant> = std::sync::OnceLock::new();
+
+/// Remember "now" as the start of the process (call first thing in `main`).
+pub fn mark_start() {
+    let _ = START.set(std::time::Instant::now());
+}
+
+/// Time since [`mark_start`] (for startup timing logs).
+pub fn since_start() -> std::time::Duration {
+    START.get().map(|t| t.elapsed()).unwrap_or_default()
+}
+
 /// `12345` -> `"12,345"`.
 pub fn thousands(n: usize) -> String {
     let s = n.to_string();
