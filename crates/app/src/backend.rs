@@ -9,7 +9,7 @@ use std::sync::Arc;
 use anyhow::Result;
 use gallery_core::library::{LibraryConfig, LibraryEvent, LibraryHandle};
 use gallery_core::timeline::{Row, Section};
-use gallery_core::{Filter, MediaItem, SortKey};
+use gallery_core::{Filter, MediaItem, MetadataProvider, NoMetadata, SortKey};
 use gallery_win::{PlayerEvent, Rgba, ThumbnailService, VideoPlayer};
 
 use crate::mock::{self, MockLibrary, MockThumbs};
@@ -39,6 +39,9 @@ pub mod keys {
 pub struct Startup {
     pub settings: HashMap<String, String>,
     pub roots: Vec<PathBuf>,
+    /// The library was started without a scan (the app opened a single file);
+    /// the app asks for one the first time a library view is shown.
+    pub scan_deferred: bool,
 }
 
 pub enum Backend {
@@ -50,7 +53,7 @@ impl Backend {
     /// Open the real library at `db_path`. Settings (including the saved
     /// folders) are read from the index *before* the library thread starts, so
     /// the first scan already uses the user's folders.
-    pub fn real(db_path: PathBuf, thumb_size: u32, events: EventSink, on_thumb: ThumbSink) -> (Backend, Startup) {
+    pub fn real(db_path: PathBuf, scan_on_start: bool, thumb_size: u32, events: EventSink, on_thumb: ThumbSink) -> (Backend, Startup) {
         if let Some(dir) = db_path.parent() {
             if let Err(e) = std::fs::create_dir_all(dir) {
                 log::warn!("could not create {}: {e}", dir.display());
@@ -77,16 +80,16 @@ impl Backend {
         if roots.is_empty() {
             roots = gallery_win::default_media_folders();
         }
-        let config = LibraryConfig { db_path, roots: roots.clone() };
+        let config = LibraryConfig { db_path, roots: roots.clone(), scan_on_start };
         let library = gallery_core::library::start(config, Arc::new(gallery_win::ShellMetadata), move |ev| events(ev));
         let thumbs = ThumbnailService::new(thumb_size, move |key, result| on_thumb(key, result));
-        (Backend::Real { library, thumbs }, Startup { settings, roots })
+        (Backend::Real { library, thumbs }, Startup { settings, roots, scan_deferred: !scan_on_start })
     }
 
-    pub fn mock(count: usize, thumb_size: u32, events: EventSink, on_thumb: ThumbSink) -> (Backend, Startup) {
-        let library = MockLibrary::start(count, events);
+    pub fn mock(count: usize, scan_on_start: bool, thumb_size: u32, events: EventSink, on_thumb: ThumbSink) -> (Backend, Startup) {
+        let library = MockLibrary::start(count, scan_on_start, events);
         let thumbs = MockThumbs::new(thumb_size, on_thumb);
-        (Backend::Mock { library, thumbs }, Startup { settings: HashMap::new(), roots: mock::mock_roots() })
+        (Backend::Mock { library, thumbs }, Startup { settings: HashMap::new(), roots: mock::mock_roots(), scan_deferred: !scan_on_start })
     }
 
     pub fn platform(&self) -> Platform {
@@ -204,6 +207,53 @@ impl Platform {
         match self {
             Platform::Real => gallery_win::open_with_default(path),
             Platform::Mock => mock::log_action("open", path),
+        }
+    }
+
+    /// Reads photo / video metadata (date taken, size, duration).
+    pub fn metadata_provider(self) -> Arc<dyn MetadataProvider> {
+        match self {
+            Platform::Real => Arc::new(gallery_win::ShellMetadata),
+            Platform::Mock => Arc::new(NoMetadata),
+        }
+    }
+
+    /// Running from the Microsoft Store package. `IG_MOCK_PACKAGED=1` pretends so in mock mode.
+    pub fn is_packaged(self) -> bool {
+        match self {
+            Platform::Real => gallery_win::is_packaged(),
+            Platform::Mock => std::env::var("IG_MOCK_PACKAGED").is_ok_and(|v| v == "1"),
+        }
+    }
+
+    pub fn open_with_registered(self, exe: &Path) -> bool {
+        match self {
+            Platform::Real => gallery_win::open_with_registered(exe),
+            Platform::Mock => mock::open_with_registered(),
+        }
+    }
+
+    pub fn register_open_with(self, exe: &Path) -> Result<()> {
+        match self {
+            Platform::Real => gallery_win::register_open_with(exe),
+            Platform::Mock => {
+                mock::set_open_with_registered(true);
+                Ok(())
+            }
+        }
+    }
+
+    pub fn unregister_open_with(self) {
+        match self {
+            Platform::Real => gallery_win::unregister_open_with(),
+            Platform::Mock => mock::set_open_with_registered(false),
+        }
+    }
+
+    pub fn open_default_apps_settings(self) -> Result<()> {
+        match self {
+            Platform::Real => gallery_win::open_default_apps_settings(),
+            Platform::Mock => mock::log_action("open Default apps settings", Path::new("")),
         }
     }
 

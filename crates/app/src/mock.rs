@@ -4,7 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -128,16 +128,37 @@ pub struct MockLibrary {
     state: Arc<Mutex<MockState>>,
     sink: EventSink,
     settings: Mutex<HashMap<String, String>>,
+    count: usize,
+    /// The fake first scan has been started.
+    scanned: Arc<AtomicBool>,
 }
 
 impl MockLibrary {
-    /// Start a fake first scan: an empty cache, progress for ~1.2 s, then everything.
-    pub fn start(count: usize, sink: EventSink) -> MockLibrary {
+    /// Start with an empty cache. With `scan_on_start` the fake first scan
+    /// (progress for ~1.2 s, then everything) runs at once; without it, on
+    /// the first `rescan`, like the real library.
+    pub fn start(count: usize, scan_on_start: bool, sink: EventSink) -> MockLibrary {
         let roots = mock_roots();
-        let state = Arc::new(Mutex::new(MockState { items: Vec::new(), roots: roots.clone(), next_id: 1 }));
-        let lib = MockLibrary { state: state.clone(), sink: sink.clone(), settings: Mutex::new(HashMap::new()) };
+        let state = Arc::new(Mutex::new(MockState { items: Vec::new(), roots, next_id: 1 }));
+        let lib = MockLibrary {
+            state,
+            sink: sink.clone(),
+            settings: Mutex::new(HashMap::new()),
+            count,
+            scanned: Arc::new(AtomicBool::new(false)),
+        };
+        thread::spawn(move || sink(LibraryEvent::Items(Arc::new(Vec::new()))));
+        if scan_on_start {
+            lib.first_scan();
+        }
+        lib
+    }
+
+    fn first_scan(&self) {
+        self.scanned.store(true, Ordering::SeqCst);
+        let (state, sink, count) = (self.state.clone(), self.sink.clone(), self.count);
         thread::spawn(move || {
-            sink(LibraryEvent::Items(Arc::new(Vec::new())));
+            let roots = state.lock().map(|s| s.roots.clone()).unwrap_or_default();
             let steps = 24;
             for s in 0..=steps {
                 thread::sleep(Duration::from_millis(50));
@@ -153,7 +174,6 @@ impl MockLibrary {
             sink(LibraryEvent::Items(snapshot));
             sink(LibraryEvent::ScanFinished);
         });
-        lib
     }
 
     fn snapshot(&self) -> Option<Arc<Vec<MediaItem>>> {
@@ -161,6 +181,9 @@ impl MockLibrary {
     }
 
     pub fn rescan(&self) {
+        if !self.scanned.load(Ordering::SeqCst) {
+            return self.first_scan();
+        }
         let sink = self.sink.clone();
         let total = self.state.lock().map(|s| s.items.len() / 20).unwrap_or(0).max(1);
         thread::spawn(move || {
@@ -435,6 +458,18 @@ pub fn pick_folder(existing: &[PathBuf]) -> Option<PathBuf> {
         .iter()
         .map(PathBuf::from)
         .find(|p| !existing.iter().any(|e| e == p))
+}
+
+/// Mock "Open with" registration state (in memory only).
+static OPEN_WITH_REGISTERED: AtomicBool = AtomicBool::new(false);
+
+pub fn open_with_registered() -> bool {
+    OPEN_WITH_REGISTERED.load(Ordering::SeqCst)
+}
+
+pub fn set_open_with_registered(on: bool) {
+    log::info!("[mock] open-with registration: {on}");
+    OPEN_WITH_REGISTERED.store(on, Ordering::SeqCst);
 }
 
 pub fn log_action(what: &str, path: &Path) -> Result<()> {

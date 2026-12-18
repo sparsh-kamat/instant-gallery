@@ -136,6 +136,15 @@ impl DecodeWorker {
         }
     }
 
+    /// Queue `jobs` behind the ones already waiting.
+    pub fn submit_append(&self, jobs: Vec<DecodeJob>) {
+        let (lock, cv) = &*self.shared;
+        if let Ok(mut q) = lock.lock() {
+            q.jobs.extend(jobs);
+            cv.notify_one();
+        }
+    }
+
     pub fn submit(&self, jobs: Vec<DecodeJob>) {
         let (lock, cv) = &*self.shared;
         if let Ok(mut q) = lock.lock() {
@@ -228,7 +237,20 @@ impl App {
         }
         ui.set_viewer_open(true);
 
-        // Current first, then the likely next steps.
+        self.queue_decodes(&ui, flat, &item, false);
+
+        // Videos play in the viewer; stepping away drops the old player.
+        if video {
+            self.start_video(&item);
+        } else {
+            self.stop_video();
+        }
+    }
+
+    /// Queue the decodes for the item at `flat` and its likely next steps,
+    /// current first. Skips what is cached or already on its way. With
+    /// `append` the jobs go behind whatever is queued instead of replacing it.
+    pub fn queue_decodes(&self, ui: &AppWindow, flat: usize, item: &MediaItem, append: bool) {
         let size = ui.window().size();
         let (w, h) = (size.width.max(640), size.height.max(480));
         let mut jobs = Vec::new();
@@ -243,18 +265,17 @@ impl App {
                 jobs.push(DecodeJob { id: it.id, path: it.path.clone(), video: it.kind == MediaKind::Video, detail: false, width: w, height: h });
             }
             // Anything not queued anymore will not arrive; let it be re-queued later.
-            let queued: HashSet<i64> = jobs.iter().map(|j| j.id).collect();
-            v.inflight.retain(|id| queued.contains(id) || *id == item.id);
+            if !append {
+                let queued: HashSet<i64> = jobs.iter().map(|j| j.id).collect();
+                v.inflight.retain(|id| queued.contains(id) || *id == item.id);
+            }
         }
         if !jobs.is_empty() {
-            self.decoder.submit(jobs);
-        }
-
-        // Videos play in the viewer; stepping away drops the old player.
-        if video {
-            self.start_video(&item);
-        } else {
-            self.stop_video();
+            if append {
+                self.decoder.submit_append(jobs);
+            } else {
+                self.decoder.submit(jobs);
+            }
         }
     }
 

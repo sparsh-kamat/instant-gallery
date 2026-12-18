@@ -58,6 +58,9 @@ pub enum View {
     Videos,
     /// A root or any subfolder, by path (includes everything beneath it).
     Folder(PathBuf),
+    /// The folder of a file opened from File Explorer: only the files
+    /// directly in it, from `App::opened_items` (not from the library).
+    Opened(PathBuf),
 }
 
 /// Navigation ids shared with the Slint side.
@@ -66,6 +69,8 @@ pub const NAV_PHOTOS: i32 = 1;
 pub const NAV_VIDEOS: i32 = 2;
 pub const NAV_FOLDER_BASE: i32 = 10;
 pub const NAV_SETTINGS: i32 = 99;
+/// `selected-nav` while the opened-folder view is showing (no sidebar item).
+pub const NAV_OPENED: i32 = -2;
 
 /// `library-state` values shared with the Slint side.
 mod state {
@@ -88,9 +93,13 @@ pub struct App {
     pub viewer: RefCell<ViewerState>,
     pub decoder: DecodeWorker,
     pub video: VideoCtl,
-    all_items: RefCell<Arc<Vec<MediaItem>>>,
+    pub(crate) all_items: RefCell<Arc<Vec<MediaItem>>>,
     roots: RefCell<Vec<PathBuf>>,
-    view: RefCell<View>,
+    pub(crate) view: RefCell<View>,
+    /// Items of the opened-folder view and their session ids (see `opened.rs`).
+    pub(crate) opened: RefCell<crate::opened::OpenedState>,
+    /// The library was started without a scan; run it when a library view is first shown.
+    pending_scan: Cell<bool>,
     /// Folder tree built from the items; rebuilt whenever they change.
     tree: RefCell<Vec<FolderNode>>,
     /// Folders the user has expanded in the sidebar (persisted).
@@ -128,6 +137,8 @@ impl App {
             all_items: RefCell::new(Arc::new(Vec::new())),
             roots: RefCell::new(Vec::new()),
             view: RefCell::new(View::All),
+            opened: RefCell::new(Default::default()),
+            pending_scan: Cell::new(false),
             tree: RefCell::new(Vec::new()),
             expanded: RefCell::new(HashSet::new()),
             sort: Cell::new(SortKey::Taken),
@@ -168,10 +179,12 @@ impl App {
         if let Some(v) = s.get(keys::FOLDERS_EXPANDED) {
             *self.expanded.borrow_mut() = decode_roots(v).into_iter().collect();
         }
-        self.scanning.set(true);
+        self.scanning.set(!startup.scan_deferred);
+        self.pending_scan.set(startup.scan_deferred);
         self.refresh_counts();
         self.update_status();
         self.update_view_header();
+        self.refresh_default_app();
         // Dev aid for screenshots: IG_START_PAGE=settings|photos|videos.
         match std::env::var("IG_START_PAGE").as_deref() {
             Ok("settings") => self.select_nav(NAV_SETTINGS),
@@ -190,7 +203,10 @@ impl App {
                 *self.all_items.borrow_mut() = items;
                 self.got_items.set(true);
                 self.refresh_counts();
-                self.regroup(true);
+                // The opened folder is not part of the library; leave it alone.
+                if !self.in_opened_view() {
+                    self.regroup(true);
+                }
                 self.update_status();
                 self.maybe_open_first_video();
             }
@@ -243,7 +259,9 @@ impl App {
     fn update_status(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let empty = self.all_items.borrow().is_empty();
-        let st = if !self.got_items.get() {
+        let st = if self.in_opened_view() {
+            state::READY
+        } else if !self.got_items.get() {
             state::STARTING
         } else if !empty {
             state::READY
@@ -315,7 +333,7 @@ impl App {
 
     /// Rebuild sections and rows for the current view. With `keep_position`
     /// the scroll position, focus and viewer stay on the same items.
-    fn regroup(&self, keep_position: bool) {
+    pub(crate) fn regroup(&self, keep_position: bool) {
         let Some(ui) = self.ui.upgrade() else { return };
         let all = self.all_items.borrow().clone();
         let (items, filter) = match &*self.view.borrow() {
@@ -323,6 +341,7 @@ impl App {
             View::Photos => (all, Filter::Photos),
             View::Videos => (all, Filter::Videos),
             View::Folder(dir) => (Arc::new(all.iter().filter(|it| it.path.starts_with(dir)).cloned().collect()), Filter::All),
+            View::Opened(_) => (self.opened.borrow().items.clone(), Filter::All),
         };
         let focused_id = usize::try_from(ui.get_focused_flat()).ok().and_then(|f| self.grid.item_at(f)).map(|it| it.id);
         // At the very top, stay at the top: new items (e.g. arriving during a
@@ -388,11 +407,12 @@ impl App {
             View::All => ("All".to_string(), if n == 1 { "item" } else { "items" }),
             View::Photos => ("Photos".to_string(), if n == 1 { "photo" } else { "photos" }),
             View::Videos => ("Videos".to_string(), if n == 1 { "video" } else { "videos" }),
-            View::Folder(p) => (util::folder_name(p), if n == 1 { "item" } else { "items" }),
+            View::Folder(p) | View::Opened(p) => (util::folder_name(p), if n == 1 { "item" } else { "items" }),
         };
         let count = format!("{} {noun}", util::thousands(n));
         let trail = match &*self.view.borrow() {
             View::Folder(p) => util::folder_trail(&self.roots.borrow(), p),
+            View::Opened(p) => Some(p.to_string_lossy().into_owned()),
             _ => None,
         };
         ui.set_view_title(title.into());
@@ -404,7 +424,7 @@ impl App {
         let empty_text = match &*self.view.borrow() {
             View::Photos => "No photos here yet",
             View::Videos => "No videos here yet",
-            View::Folder(_) => "Nothing in this folder yet",
+            View::Folder(_) | View::Opened(_) => "Nothing in this folder yet",
             View::All => "Nothing here yet",
         };
         ui.set_view_empty_text(empty_text.into());
@@ -444,6 +464,7 @@ impl App {
                 View::Photos => (NAV_PHOTOS, View::Photos),
                 View::Videos => (NAV_VIDEOS, View::Videos),
                 View::Folder(p) => (NAV_FOLDER_BASE, View::Folder(p)),
+                View::Opened(p) => (NAV_OPENED, View::Opened(p)),
             },
             NAV_SETTINGS => {
                 ui.set_selected_nav(id);
@@ -482,7 +503,12 @@ impl App {
         if self.viewer_is_open() {
             self.close_viewer();
         }
+        let to_library = !matches!(view, View::Opened(_));
         if view != *self.view.borrow() {
+            // Leaving the opened folder drops it.
+            if self.in_opened_view() {
+                self.opened.borrow_mut().clear();
+            }
             *self.view.borrow_mut() = view;
             ui.set_show_focus(false);
             ui.set_focused_flat(-1);
@@ -490,6 +516,23 @@ impl App {
             self.thumbs.borrow_mut().pending.clear(); // in-flight results still arrive
             self.regroup(false);
             self.refresh_folder_rows();
+        }
+        if to_library {
+            self.start_pending_scan();
+        }
+    }
+
+    pub(crate) fn in_opened_view(&self) -> bool {
+        matches!(&*self.view.borrow(), View::Opened(_))
+    }
+
+    /// First time a library view is shown after opening a single file: scan now.
+    pub(crate) fn start_pending_scan(&self) {
+        if self.pending_scan.replace(false) {
+            log::info!("starting the library scan (a library view was opened)");
+            self.scanning.set(true);
+            self.backend.rescan();
+            self.update_status();
         }
     }
 
@@ -661,6 +704,7 @@ impl App {
     }
 
     pub fn rescan(&self) {
+        self.pending_scan.set(false);
         self.grid.reset_thumbnail_state();
         self.scanning.set(true);
         self.backend.rescan();
@@ -686,6 +730,7 @@ impl App {
             }
         }
         self.backend.set_roots(self.roots.borrow().clone());
+        self.pending_scan.set(false);
         self.scanning.set(true);
         self.refresh_counts();
         self.update_status();
@@ -699,6 +744,7 @@ impl App {
             roots.remove(index);
         }
         self.backend.set_roots(self.roots.borrow().clone());
+        self.pending_scan.set(false);
         self.scanning.set(true);
         // Falls back to All if the selected folder was under this root.
         self.refresh_counts();
@@ -719,6 +765,7 @@ impl App {
                 // Remove it right away instead of waiting for the library.
                 let remaining: Vec<MediaItem> = self.all_items.borrow().iter().filter(|i| i.id != item.id).cloned().collect();
                 *self.all_items.borrow_mut() = Arc::new(remaining);
+                self.opened.borrow_mut().remove(item.id);
                 self.refresh_counts();
                 self.regroup(true);
                 self.update_status();
@@ -770,6 +817,9 @@ pub fn wire(ui: &AppWindow) {
     ui.on_viewer_delete(|| with_app(|a| a.viewer_delete()));
     ui.on_viewer_play(|| with_app(|a| a.viewer_play()));
     ui.on_dismiss_error(|| with_app(|a| a.dismiss_error()));
+    ui.on_open_with_add(|| with_app(|a| a.open_with_add()));
+    ui.on_open_with_remove(|| with_app(|a| a.open_with_remove()));
+    ui.on_choose_default_apps(|| with_app(|a| a.choose_default_apps()));
 
     crate::viewer::wire_zoom(ui);
 

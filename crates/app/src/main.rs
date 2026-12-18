@@ -8,14 +8,19 @@
 //! `IG_MICA=0` (solid background), `IG_DB=path\to\library.db`.
 //! Dev aids: `IG_START_PAGE=settings|photos|videos`, `IG_OPEN_VIDEO=1`
 //! (open the first video in the viewer), `IG_MOCK_VIDEO_ERROR=1`.
+//!
+//! `instant-gallery.exe <photo or video>` opens that file in the viewer, with
+//! the other files of its folder one arrow key away (File Explorer "Open with").
 
 slint::include_modules!();
 
 mod app;
 mod backend;
+mod default_app;
 mod grid;
 mod mock;
 mod mock_player;
+mod opened;
 mod util;
 mod video;
 mod viewer;
@@ -86,6 +91,10 @@ fn main() -> anyhow::Result<()> {
     let args: Vec<String> = std::env::args().skip(1).collect();
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let mock = has("--mock") || env_flag("IG_MOCK").unwrap_or(false);
+    let target = gallery_core::opened::launch_target(&args, |p| p.is_file());
+    if let Some(bad) = &target.rejected {
+        log::warn!("not opening {}: not an existing photo or video file", bad.display());
+    }
 
     let ui = AppWindow::new()?;
 
@@ -131,16 +140,24 @@ fn main() -> anyhow::Result<()> {
             let buffer = result.and_then(|rgba| util::to_pixel_buffer(&rgba)).map_err(|e| format!("{e:#}"));
             app::post(move |app| app.on_thumbnail(key as i64, buffer));
         });
+        // Opening one file must not start a full library scan (five photos
+        // from Explorer would be five scans): it waits for a library view.
+        let scan_on_start = target.file.is_none();
         let (backend, startup) = if mock {
             let count = std::env::var("IG_MOCK_COUNT").ok().and_then(|v| v.parse().ok()).unwrap_or(5000);
             log::info!("mock mode: {count} generated items");
-            Backend::mock(count, thumb_size, events, on_thumb)
+            Backend::mock(count, scan_on_start, thumb_size, events, on_thumb)
         } else {
-            Backend::real(db_path(), thumb_size, events, on_thumb)
+            Backend::real(db_path(), scan_on_start, thumb_size, events, on_thumb)
         };
         let app = app::App::new(&ui, backend, dark, hwnd);
         app::install(app.clone());
         app.apply_startup(startup);
+        match (target.file, target.rejected) {
+            (Some(file), _) => app.open_file(file),
+            (None, Some(bad)) => app.show_error(format!("Instant Gallery can't open {}", util::file_name(&bad))),
+            (None, None) => {}
+        }
     });
 
     slint::run_event_loop()?;

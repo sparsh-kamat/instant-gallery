@@ -70,6 +70,11 @@ export component SettingsPage inherits Rectangle {
     callback add-folder;
     callback remove-folder(string, string);
     callback rescan;
+    /// 0: not in "Open with", 1: in it (portable exe), 2: Store version.
+    in property <int> default-app-mode;
+    callback open-with-add;
+    callback open-with-remove;
+    callback choose-default-apps;
 
     ScrollView {
         VerticalLayout {
@@ -154,6 +159,48 @@ export component SettingsPage inherits Rectangle {
                 Button {
                     text: "Rescan now";
                     clicked => { root.rescan(); }
+                }
+            }
+
+            SectionLabel {
+                text: "Default app";
+            }
+
+            if root.default-app-mode == 0 : Card {
+                glyph: "\u{EB9F}";
+                title: "Open with Instant Gallery";
+                description: "Open photos and videos from File Explorer with Instant Gallery.";
+                Button {
+                    text: "Add to Open with";
+                    clicked => { root.open-with-add(); }
+                }
+            }
+
+            if root.default-app-mode == 1 : Card {
+                glyph: "\u{EB9F}";
+                title: "Open with Instant Gallery";
+                description: "Instant Gallery is in File Explorer's Open with menu. To make it the default, choose it in Windows Settings.";
+                HorizontalLayout {
+                    spacing: 8px;
+                    Button {
+                        text: "Choose default apps";
+                        clicked => { root.choose-default-apps(); }
+                    }
+
+                    Button {
+                        text: "Remove from Open with";
+                        clicked => { root.open-with-remove(); }
+                    }
+                }
+            }
+
+            if root.default-app-mode == 2 : Card {
+                glyph: "\u{EB9F}";
+                title: "Open with Instant Gallery";
+                description: "To open photos and videos with Instant Gallery by default, choose it in Windows Settings.";
+                Button {
+                    text: "Choose default apps";
+                    clicked => { root.choose-default-apps(); }
                 }
             }
 

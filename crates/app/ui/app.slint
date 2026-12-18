@@ -66,6 +66,8 @@ export component AppWindow inherits Window {
     in property <string> sticky-title;
     in property <string> sticky-subtitle;
     in property <string> error-text;
+    /// Settings > Default app: 0 not registered, 1 registered (portable), 2 Store version.
+    in property <int> default-app-mode;
     out property <int> columns: gallery.columns;
     out property <length> grid-view-height: gallery.view-height;
 
@@ -104,6 +106,9 @@ export component AppWindow inherits Window {
     callback viewer-delete;
     callback viewer-play;
     callback dismiss-error;
+    callback open-with-add;
+    callback open-with-remove;
+    callback choose-default-apps;
 
     // --- functions for Rust --------------------------------------------------
     public function apply-theme(dark: bool) {
@@ -531,6 +536,10 @@ export component AppWindow inherits Window {
                                 add-folder => { root.add-folder(); }
                                 remove-folder(p, n) => { root.ask-remove(p, n); }
                                 rescan => { root.rescan(); }
+                                default-app-mode: root.default-app-mode;
+                                open-with-add => { root.open-with-add(); }
+                                open-with-remove => { root.open-with-remove(); }
+                                choose-default-apps => { root.choose-default-apps(); }
                             }
                         }
 
