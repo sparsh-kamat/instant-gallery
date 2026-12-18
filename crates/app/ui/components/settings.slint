@@ -68,7 +68,7 @@ export component SettingsPage inherits Rectangle {
     callback sort-selected(int);
     callback tile-size-committed(float);
     callback add-folder;
-    callback remove-folder(int);
+    callback remove-folder(string);
     callback rescan;
 
     ScrollView {
@@ -102,7 +102,7 @@ export component SettingsPage inherits Rectangle {
                 }
             }
 
-            for folder[i] in root.folders : Rectangle {
+            for folder in root.folders : Rectangle {
                 height: 52px;
                 border-radius: 6px;
                 background: Theme.card;
@@ -135,7 +135,7 @@ export component SettingsPage inherits Rectangle {
                             glyph: "\u{E74D}";
                             glyph-size: 14px;
                             label: "Remove " + folder.name;
-                            clicked => { root.remove-folder(i); }
+                            clicked => { root.remove-folder(folder.path); }
                         }
                     }
                 }

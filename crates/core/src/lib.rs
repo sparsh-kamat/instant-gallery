@@ -1,6 +1,7 @@
 //! Platform-independent core of Instant Gallery.
 //!
 //! * [`scan`]: fast recursive listing of media files under a set of root folders.
+//! * [`folders`]: folder tree (with recursive counts) for the sidebar.
 //! * [`index`]: SQLite cache of everything we know about each file.
 //! * [`library`]: background orchestration (cache -> scan -> diff -> metadata -> events).
 //! * [`timeline`]: month grouping and row layout for the virtualised grid.
@@ -8,6 +9,7 @@
 //! Nothing in this crate calls Windows APIs; platform metadata comes in through
 //! the [`MetadataProvider`] trait so everything here is unit-testable.
 
+pub mod folders;
 pub mod index;
 pub mod library;
 pub mod scan;

@@ -61,8 +61,15 @@ fn generate(count: usize, roots: &[PathBuf], first_id: i64, seed: u64) -> Vec<Me
             let id = first_id + i as i64;
             let dt = Local.timestamp_opt(t, 0).single().unwrap_or_else(Local::now);
             let stamp = dt.format("%Y%m%d_%H%M%S");
+            let nested = roots.len() > 1;
             let (path, kind) = if video {
-                let dir = if roots.len() > 1 { videos.join("Captures") } else { pictures.join("Videos") };
+                let dir = if !nested {
+                    pictures.join("Videos")
+                } else if h % 100 < 65 {
+                    videos.join("Captures")
+                } else {
+                    videos.join("Family").join("Birthdays")
+                };
                 (dir.join(format!("VID_{stamp}.mp4")), MediaKind::Video)
             } else if h % 23 == 0 {
                 (
@@ -70,10 +77,17 @@ fn generate(count: usize, roots: &[PathBuf], first_id: i64, seed: u64) -> Vec<Me
                     MediaKind::Photo,
                 )
             } else {
-                (
-                    pictures.join(format!("{}", dt.year())).join(format!("IMG_{stamp}.jpg")),
-                    MediaKind::Photo,
-                )
+                let dir = if !nested {
+                    pictures.join(format!("{}", dt.year()))
+                } else {
+                    match h % 100 {
+                        0..=49 => pictures.join("Camera Roll").join(format!("{}", dt.year())),
+                        50..=64 => pictures.join("Trips").join("Goa 2026"),
+                        65..=79 => pictures.join("Trips").join("Manali"),
+                        _ => pictures.join("WhatsApp Images"),
+                    }
+                };
+                (dir.join(format!("IMG_{stamp}.jpg")), MediaKind::Photo)
             };
             let a = aspect(id);
             let (w, hgt) = if a >= 1.0 { (4032, (4032.0 / a) as u32) } else { ((4032.0 * a) as u32, 4032) };

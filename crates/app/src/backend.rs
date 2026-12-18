@@ -25,6 +25,8 @@ pub mod keys {
     pub const SORT: &str = "sort";
     pub const TILE_SIZE: &str = "tile_size";
     pub const NAV_COLLAPSED: &str = "nav_collapsed";
+    /// Expanded sidebar folders (one path per line).
+    pub const FOLDERS_EXPANDED: &str = "folders_expanded";
     /// Written by `LibraryHandle::set_roots` (newline-separated paths).
     pub const ROOTS: &str = "roots";
     /// Video playback: volume 0..1, mute and loop.
@@ -58,7 +60,7 @@ impl Backend {
         match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
-                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP]
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP]
                 {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {

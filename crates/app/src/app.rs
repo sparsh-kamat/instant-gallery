@@ -4,12 +4,14 @@
 //! [`post`], which hops onto the event loop and runs against the installed [`App`].
 
 use std::cell::{Cell, RefCell};
+use std::collections::HashSet;
 use std::path::PathBuf;
 use std::rc::Rc;
 use std::sync::Arc;
 use std::thread;
 
-use gallery_core::library::LibraryEvent;
+use gallery_core::folders::{self, FolderNode};
+use gallery_core::library::{decode_roots, encode_roots, LibraryEvent};
 use gallery_core::{Filter, MediaItem, MediaKind, SortKey};
 use slint::{ComponentHandle, Image, Model, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
@@ -49,12 +51,13 @@ pub fn post(f: impl FnOnce(&App) + Send + 'static) {
 }
 
 /// The current gallery view.
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq, Eq)]
 pub enum View {
     All,
     Photos,
     Videos,
-    Folder(usize),
+    /// A root or any subfolder, by path (includes everything beneath it).
+    Folder(PathBuf),
 }
 
 /// Navigation ids shared with the Slint side.
@@ -87,7 +90,11 @@ pub struct App {
     pub video: VideoCtl,
     all_items: RefCell<Arc<Vec<MediaItem>>>,
     roots: RefCell<Vec<PathBuf>>,
-    view: Cell<View>,
+    view: RefCell<View>,
+    /// Folder tree built from the items; rebuilt whenever they change.
+    tree: RefCell<Vec<FolderNode>>,
+    /// Folders the user has expanded in the sidebar (persisted).
+    expanded: RefCell<HashSet<PathBuf>>,
     sort: Cell<SortKey>,
     columns: Cell<usize>,
     tile_px: Cell<f32>,
@@ -117,7 +124,9 @@ impl App {
             video: VideoCtl::default(),
             all_items: RefCell::new(Arc::new(Vec::new())),
             roots: RefCell::new(Vec::new()),
-            view: Cell::new(View::All),
+            view: RefCell::new(View::All),
+            tree: RefCell::new(Vec::new()),
+            expanded: RefCell::new(HashSet::new()),
             sort: Cell::new(SortKey::Taken),
             columns: Cell::new(1),
             tile_px: Cell::new(TILE_DEFAULT),
@@ -152,6 +161,9 @@ impl App {
         self.grid.relayout(columns, &|s, c| self.backend.layout_rows(s, c));
         self.load_video_prefs(&startup.settings);
         *self.roots.borrow_mut() = startup.roots;
+        if let Some(v) = s.get(keys::FOLDERS_EXPANDED) {
+            *self.expanded.borrow_mut() = decode_roots(v).into_iter().collect();
+        }
         self.scanning.set(true);
         self.refresh_counts();
         self.update_status();
@@ -253,17 +265,48 @@ impl App {
         ui.set_count_all(util::thousands(items.len()).into());
         ui.set_count_photos(util::thousands(items.len() - videos).into());
         ui.set_count_videos(util::thousands(videos).into());
-        let folders: Vec<FolderEntry> = self
-            .roots
-            .borrow()
-            .iter()
-            .map(|r| FolderEntry {
-                name: util::folder_name(r).into(),
-                path: r.to_string_lossy().into_owned().into(),
-                count: util::thousands(items.iter().filter(|i| i.path.starts_with(r)).count()).into(),
+        *self.tree.borrow_mut() = folders::build_tree(&self.roots.borrow(), &items);
+        // The selected folder may be gone (root removed, nothing left beneath it).
+        let gone = match &*self.view.borrow() {
+            View::Folder(p) => folders::find(&self.tree.borrow(), p).is_none(),
+            _ => false,
+        };
+        if gone {
+            self.select_nav(NAV_ALL);
+        }
+        self.refresh_folder_rows();
+    }
+
+    /// Push the visible tree rows (and the plain root list for Settings) to the UI.
+    fn refresh_folder_rows(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let selected = match &*self.view.borrow() {
+            View::Folder(p) => Some(p.clone()),
+            _ => None,
+        };
+        let entry = |r: &folders::FolderRow| FolderEntry {
+            name: r.name.clone().into(),
+            path: r.path.to_string_lossy().into_owned().into(),
+            count: util::thousands(r.count).into(),
+            depth: r.depth as i32,
+            has_children: r.has_children,
+            expanded: r.expanded,
+            selected: selected.as_ref() == Some(&r.path),
+            removable: r.depth == 0,
+        };
+        let rows = folders::flatten_visible(&self.tree.borrow(), &self.expanded.borrow());
+        let roots: Vec<FolderEntry> = self.tree.borrow().iter().map(|n| {
+            entry(&folders::FolderRow {
+                path: n.path.clone(),
+                name: n.name.clone(),
+                depth: 0,
+                count: n.count,
+                has_children: false,
+                expanded: false,
             })
-            .collect();
-        ui.set_folders(ModelRc::new(VecModel::from(folders)));
+        }).collect();
+        ui.set_folders(ModelRc::new(VecModel::from(rows.iter().map(entry).collect::<Vec<_>>())));
+        ui.set_roots(ModelRc::new(VecModel::from(roots)));
     }
 
     /// Rebuild sections and rows for the current view. With `keep_position`
@@ -271,14 +314,11 @@ impl App {
     fn regroup(&self, keep_position: bool) {
         let Some(ui) = self.ui.upgrade() else { return };
         let all = self.all_items.borrow().clone();
-        let (items, filter) = match self.view.get() {
+        let (items, filter) = match &*self.view.borrow() {
             View::All => (all, Filter::All),
             View::Photos => (all, Filter::Photos),
             View::Videos => (all, Filter::Videos),
-            View::Folder(i) => match self.roots.borrow().get(i) {
-                Some(root) => (Arc::new(all.iter().filter(|it| it.path.starts_with(root)).cloned().collect()), Filter::All),
-                None => (all, Filter::All),
-            },
+            View::Folder(dir) => (Arc::new(all.iter().filter(|it| it.path.starts_with(dir)).cloned().collect()), Filter::All),
         };
         let focused_id = usize::try_from(ui.get_focused_flat()).ok().and_then(|f| self.grid.item_at(f)).map(|it| it.id);
         // At the very top, stay at the top: new items (e.g. arriving during a
@@ -340,19 +380,16 @@ impl App {
     fn update_view_header(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let n = self.grid.len();
-        let (title, noun) = match self.view.get() {
+        let (title, noun) = match &*self.view.borrow() {
             View::All => ("All".to_string(), if n == 1 { "item" } else { "items" }),
             View::Photos => ("Photos".to_string(), if n == 1 { "photo" } else { "photos" }),
             View::Videos => ("Videos".to_string(), if n == 1 { "video" } else { "videos" }),
-            View::Folder(i) => (
-                self.roots.borrow().get(i).map(|r| util::folder_name(r)).unwrap_or_default(),
-                if n == 1 { "item" } else { "items" },
-            ),
+            View::Folder(p) => (util::folder_name(p), if n == 1 { "item" } else { "items" }),
         };
         ui.set_view_title(title.into());
         ui.set_view_subtitle(format!("{} {noun}", util::thousands(n)).into());
         ui.set_view_empty(n == 0);
-        let empty_text = match self.view.get() {
+        let empty_text = match &*self.view.borrow() {
             View::Photos => "No photos here yet",
             View::Videos => "No videos here yet",
             View::Folder(_) => "Nothing in this folder yet",
@@ -388,47 +425,67 @@ impl App {
     pub fn select_nav(&self, id: i32) {
         let Some(ui) = self.ui.upgrade() else { return };
         // -1: back to the current gallery view (e.g. Esc in Settings).
-        let id = if id < 0 {
-            match self.view.get() {
-                View::All => NAV_ALL,
-                View::Photos => NAV_PHOTOS,
-                View::Videos => NAV_VIDEOS,
-                View::Folder(i) => NAV_FOLDER_BASE + i as i32,
+        let current = self.view.borrow().clone();
+        let (id, view) = match id {
+            -1 => match current {
+                View::All => (NAV_ALL, View::All),
+                View::Photos => (NAV_PHOTOS, View::Photos),
+                View::Videos => (NAV_VIDEOS, View::Videos),
+                View::Folder(p) => (NAV_FOLDER_BASE, View::Folder(p)),
+            },
+            NAV_SETTINGS => {
+                ui.set_selected_nav(id);
+                ui.set_settings_open(true);
+                return;
             }
-        } else {
-            id
-        };
-        if id == NAV_SETTINGS {
-            ui.set_selected_nav(id);
-            ui.set_settings_open(true);
-            return;
-        }
-        let view = match id {
-            NAV_ALL => View::All,
-            NAV_PHOTOS => View::Photos,
-            NAV_VIDEOS => View::Videos,
-            f if f >= NAV_FOLDER_BASE => {
-                let i = (f - NAV_FOLDER_BASE) as usize;
-                if i >= self.roots.borrow().len() {
-                    return;
-                }
-                View::Folder(i)
-            }
+            NAV_ALL => (id, View::All),
+            NAV_PHOTOS => (id, View::Photos),
+            NAV_VIDEOS => (id, View::Videos),
             _ => return,
         };
+        self.show_view(&ui, id, view);
+    }
+
+    /// Select a folder (root or subfolder) by path.
+    pub fn select_folder(&self, path: &str) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let path = PathBuf::from(path);
+        if folders::find(&self.tree.borrow(), &path).is_none() {
+            return;
+        }
+        self.show_view(&ui, NAV_FOLDER_BASE, View::Folder(path));
+    }
+
+    fn show_view(&self, ui: &AppWindow, id: i32, view: View) {
         ui.set_selected_nav(id);
         ui.set_settings_open(false);
         if self.viewer_is_open() {
             self.close_viewer();
         }
-        if view != self.view.get() {
-            self.view.set(view);
+        if view != *self.view.borrow() {
+            *self.view.borrow_mut() = view;
             ui.set_show_focus(false);
             ui.set_focused_flat(-1);
             self.backend.clear_pending_thumbnails();
             self.thumbs.borrow_mut().pending.clear();
             self.regroup(false);
+            self.refresh_folder_rows();
         }
+    }
+
+    /// Expand or collapse a folder in the sidebar.
+    pub fn toggle_folder(&self, path: &str) {
+        let path = PathBuf::from(path);
+        {
+            let mut ex = self.expanded.borrow_mut();
+            if !ex.remove(&path) {
+                ex.insert(path);
+            }
+            let mut list: Vec<PathBuf> = ex.iter().cloned().collect();
+            list.sort();
+            self.backend.set_setting(keys::FOLDERS_EXPANDED, &encode_roots(&list));
+        }
+        self.refresh_folder_rows();
     }
 
     pub fn nav_toggled(&self, collapsed: bool) {
@@ -549,44 +606,28 @@ impl App {
     }
 
     fn add_root(&self, path: PathBuf) {
-        let index = {
+        {
             let mut roots = self.roots.borrow_mut();
-            match roots.iter().position(|r| *r == path) {
-                Some(i) => i,
-                None => {
-                    roots.push(path);
-                    roots.len() - 1
-                }
+            if !roots.contains(&path) {
+                roots.push(path.clone());
             }
-        };
+        }
         self.backend.set_roots(self.roots.borrow().clone());
         self.scanning.set(true);
         self.refresh_counts();
         self.update_status();
-        self.select_nav(NAV_FOLDER_BASE + index as i32);
+        self.select_folder(&path.to_string_lossy());
     }
 
-    pub fn remove_folder(&self, index: i32) {
-        let Ok(index) = usize::try_from(index) else { return };
+    pub fn remove_folder(&self, path: &str) {
         {
             let mut roots = self.roots.borrow_mut();
-            if index >= roots.len() {
-                return;
-            }
+            let Some(index) = roots.iter().position(|r| r.as_path() == std::path::Path::new(path)) else { return };
             roots.remove(index);
         }
         self.backend.set_roots(self.roots.borrow().clone());
         self.scanning.set(true);
-        if let View::Folder(i) = self.view.get() {
-            if i == index {
-                self.select_nav(NAV_ALL);
-            } else if i > index {
-                self.view.set(View::Folder(i - 1));
-                if let Some(ui) = self.ui.upgrade() {
-                    ui.set_selected_nav(NAV_FOLDER_BASE + i as i32 - 1);
-                }
-            }
-        }
+        // Falls back to All if the selected folder was under this root.
         self.refresh_counts();
         self.update_status();
     }
@@ -619,7 +660,9 @@ pub fn wire(ui: &AppWindow) {
     ui.on_nav_select(|id| with_app(|a| a.select_nav(id)));
     ui.on_nav_toggled(|c| with_app(|a| a.nav_toggled(c)));
     ui.on_add_folder(|| with_app(|a| a.add_folder()));
-    ui.on_remove_folder(|i| with_app(|a| a.remove_folder(i)));
+    ui.on_remove_folder(|p| with_app(|a| a.remove_folder(&p)));
+    ui.on_select_folder(|p| with_app(|a| a.select_folder(&p)));
+    ui.on_toggle_folder(|p| with_app(|a| a.toggle_folder(&p)));
     ui.on_sort_selected(|i| with_app(|a| a.set_sort(i)));
     ui.on_tile_size_committed(|v| with_app(|a| a.commit_tile_size(v)));
     ui.on_columns_changed(|c, px| with_app(|a| a.columns_changed(c, px)));

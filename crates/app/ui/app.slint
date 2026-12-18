@@ -30,6 +30,7 @@ export component AppWindow inherits Window {
     in property <string> count-photos: "0";
     in property <string> count-videos: "0";
     in property <[FolderEntry]> folders;
+    in property <[FolderEntry]> roots;
     in property <string> view-title: "All";
     in property <string> view-subtitle;
     in property <bool> view-empty;
@@ -66,7 +67,9 @@ export component AppWindow inherits Window {
     callback nav-select(int);
     callback nav-toggled(bool);
     callback add-folder;
-    callback remove-folder(int);
+    callback select-folder(string);
+    callback toggle-folder(string);
+    callback remove-folder(string);
     callback sort-selected(int);
     callback tile-size-committed(float);
     callback columns-changed(int, length);
@@ -257,7 +260,12 @@ export component AppWindow inherits Window {
                     keys.focus();
                 }
                 add-folder => { root.add-folder(); }
-                remove-folder(i) => { root.remove-folder(i); }
+                select-folder(p) => {
+                    root.select-folder(p);
+                    keys.focus();
+                }
+                toggle-folder(p) => { root.toggle-folder(p); }
+                remove-folder(p) => { root.remove-folder(p); }
                 toggled(c) => { root.nav-toggled(c); }
             }
 
@@ -436,13 +444,13 @@ export component AppWindow inherits Window {
                             if root.settings-open : SettingsPage {
                                 sort-index <=> root.sort-index;
                                 tile-size <=> root.tile-size;
-                                folders: root.folders;
+                                folders: root.roots;
                                 version: root.version;
                                 mock: root.mock;
                                 sort-selected(i) => { root.sort-selected(i); }
                                 tile-size-committed(v) => { root.tile-size-committed(v); }
                                 add-folder => { root.add-folder(); }
-                                remove-folder(i) => { root.remove-folder(i); }
+                                remove-folder(p) => { root.remove-folder(p); }
                                 rescan => { root.rescan(); }
                             }
                         }

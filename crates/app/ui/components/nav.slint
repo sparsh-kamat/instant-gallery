@@ -5,6 +5,11 @@ export struct FolderEntry {
     name: string,
     path: string,
     count: string,
+    depth: int,
+    has-children: bool,
+    expanded: bool,
+    selected: bool,
+    removable: bool,
 }
 
 component NavItem inherits Rectangle {
@@ -13,9 +18,7 @@ component NavItem inherits Rectangle {
     in property <string> badge;
     in property <bool> selected;
     in property <bool> collapsed;
-    in property <bool> removable;
     callback clicked;
-    callback remove;
 
     height: 36px;
     border-radius: 4px;
@@ -58,32 +61,130 @@ component NavItem inherits Rectangle {
             animate opacity { duration: 120ms; }
         }
 
-        if !root.collapsed && !(root.removable && ta.has-hover) : Text {
+        if !root.collapsed : Text {
             x: parent.width - self.width - 12px;
             text: root.badge;
             color: Theme.text-tertiary;
             font-size: 12px;
             vertical-alignment: center;
         }
+    }
+}
 
-        // "Remove folder" appears on hover.
-        if !root.collapsed && root.removable && ta.has-hover : Rectangle {
-            x: parent.width - 32px;
-            y: 4px;
-            width: 28px;
-            height: 28px;
-            border-radius: 4px;
-            background: remove-area.has-hover ? Theme.subtle-hover : transparent;
-            accessible-role: button;
-            accessible-label: "Remove folder";
+// One row of the folder tree. Looks like NavItem, plus indent and a chevron.
+component FolderRow inherits Rectangle {
+    in property <FolderEntry> entry;
+    in property <bool> collapsed;
+    // False while Settings is open, so no folder looks selected.
+    in property <bool> active: true;
+    property <bool> selected: root.active && root.entry.selected;
+    callback select;
+    callback toggle;
+    callback remove;
+
+    property <length> indent: min(root.entry.depth, 8) * 12px;
+    // The icon rail shows root folders only.
+    property <bool> hidden: root.collapsed && root.entry.depth > 0;
+    property <bool> show-remove: !root.collapsed && root.entry.removable && ta.has-hover;
+
+    // The row itself is 36px; 2px below it is the gap to the next row.
+    height: root.hidden ? 0px : 38px;
+    clip: true;
+
+    Rectangle {
+        y: 0;
+        height: 36px;
+        border-radius: 4px;
+        background: ta.pressed ? Theme.subtle-pressed : root.selected ? Theme.subtle-selected : ta.has-hover ? Theme.subtle-hover : transparent;
+        animate background { duration: 83ms; }
+        accessible-role: tab;
+        accessible-label: root.entry.name;
+        accessible-item-selected: root.selected;
+        accessible-expandable: root.entry.has-children;
+        accessible-expanded: root.entry.expanded;
+        accessible-action-default => { root.select(); }
+        accessible-action-expand => { root.toggle(); }
+
+        // Selection pill
+        Rectangle {
+            x: 0;
+            y: (parent.height - self.height) / 2;
+            width: 3px;
+            height: root.selected ? 16px : 0px;
+            border-radius: 1.5px;
+            background: Theme.accent;
+            animate height { duration: 167ms; easing: ease-out; }
+        }
+
+        ta := TouchArea {
+            clicked => { root.select(); }
+            double-clicked => { root.toggle(); }
+
             Icon {
-                glyph: "\u{E711}";
-                font-size: 10px;
-                color: Theme.text-secondary;
+                x: root.collapsed ? 10px : root.indent + 28px;
+                width: 20px;
+                glyph: "\u{E8B7}";
             }
 
-            remove-area := TouchArea {
-                clicked => { root.remove(); }
+            Text {
+                x: root.indent + 54px;
+                width: max(0px, parent.width - self.x - 52px);
+                text: root.entry.name;
+                color: Theme.text;
+                font-size: 14px;
+                vertical-alignment: center;
+                overflow: elide;
+                opacity: root.collapsed ? 0 : 1;
+                animate opacity { duration: 120ms; }
+            }
+
+            if !root.collapsed && !root.show-remove : Text {
+                x: parent.width - self.width - 12px;
+                text: root.entry.count;
+                color: Theme.text-tertiary;
+                font-size: 12px;
+                vertical-alignment: center;
+            }
+
+            // Chevron: toggles only (declared after the row area, so it gets the click).
+            if !root.collapsed && root.entry.has-children : Rectangle {
+                x: root.indent + 4px;
+                y: 4px;
+                width: 24px;
+                height: 28px;
+                border-radius: 4px;
+                background: chevron-area.has-hover ? Theme.subtle-hover : transparent;
+                accessible-role: none;
+                Icon {
+                    glyph: root.entry.expanded ? "\u{E70D}" : "\u{E76C}";
+                    font-size: 10px;
+                    color: Theme.text-secondary;
+                }
+
+                chevron-area := TouchArea {
+                    clicked => { root.toggle(); }
+                }
+            }
+
+            // "Remove folder" appears on hover (root folders only).
+            if root.show-remove : Rectangle {
+                x: parent.width - 32px;
+                y: 4px;
+                width: 28px;
+                height: 28px;
+                border-radius: 4px;
+                background: remove-area.has-hover ? Theme.subtle-hover : transparent;
+                accessible-role: button;
+                accessible-label: "Remove folder";
+                Icon {
+                    glyph: "\u{E711}";
+                    font-size: 10px;
+                    color: Theme.text-secondary;
+                }
+
+                remove-area := TouchArea {
+                    clicked => { root.remove(); }
+                }
             }
         }
     }
@@ -98,7 +199,9 @@ export component NavPane inherits Rectangle {
     in property <[FolderEntry]> folders;
     callback select(int);
     callback add-folder;
-    callback remove-folder(int);
+    callback select-folder(string);
+    callback toggle-folder(string);
+    callback remove-folder(string);
     callback toggled(bool);
 
     clip: true;
@@ -192,16 +295,14 @@ export component NavPane inherits Rectangle {
             content-height: folder-list.preferred-height;
             folder-list := VerticalLayout {
                 alignment: start;
-                spacing: 2px;
-                for folder[i] in root.folders : NavItem {
-                    glyph: "\u{E8B7}";
-                    label: folder.name;
-                    badge: folder.count;
-                    removable: true;
-                    selected: root.selected == 10 + i;
+                spacing: 0px;
+                for folder in root.folders : FolderRow {
+                    entry: folder;
+                    active: root.selected >= 10 && root.selected < 99;
                     collapsed: root.collapsed;
-                    clicked => { root.select(10 + i); }
-                    remove => { root.remove-folder(i); }
+                    select => { root.select-folder(folder.path); }
+                    toggle => { root.toggle-folder(folder.path); }
+                    remove => { root.remove-folder(folder.path); }
                 }
                 NavItem {
                     glyph: "\u{E710}";
