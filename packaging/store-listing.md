@@ -30,6 +30,9 @@ Instant Gallery keeps a small local index, so your library appears immediately o
 LOCAL ONLY, PRIVATE BY DESIGN
 There is no account and no sign-in. The app makes no network requests and sends no telemetry or analytics. Your files are only read from the folders you choose. The one time the app touches a file is when you press Delete in the viewer, which moves it to the Recycle Bin. Files that exist only in OneDrive or iCloud show a cloud icon and are never downloaded in the background.
 
+OPEN FROM FILE EXPLORER
+Choose Instant Gallery in Open with, or set it as the default app for photos and videos in Windows Settings. Double-clicking a photo or video opens it straight in the viewer, and the arrow keys step through the other photos and videos in the same folder.
+
 VIEWER WITH REAL ZOOM
 Open any photo in a full-window viewer. Move between items with the keyboard, zoom up to 800 percent with Ctrl plus the mouse wheel, the plus and minus keys or the zoom control, drag to pan, and double-click to switch between fit and 100 percent. When you zoom in, the full-resolution photo is loaded so detail stays sharp. You can also open the file location in File Explorer or delete to the Recycle Bin.
 
@@ -58,6 +61,7 @@ No account, no sign-in, no cloud service required
 No telemetry, no analytics, no network requests
 Zoom up to 800% at full resolution, drag to pan, double-click to fit or 100%
 Full-window viewer with keyboard navigation
+Open photos and videos straight from File Explorer, then browse the rest of the folder with the arrow keys
 Built-in video player with hardware decoding, seek, volume, loop and full screen
 Thumbnails from the Windows shell cache, same as File Explorer
 OneDrive and iCloud online-only files are marked and never downloaded in the background

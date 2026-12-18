@@ -6,6 +6,11 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Open a photo or video from File Explorer straight in the viewer, and step through the other photos and videos in the same folder with the arrow keys. Esc shows that folder's grid; choosing a sidebar item goes back to your library. Opening a file does not rescan the whole library.
+- Microsoft Store version: Instant Gallery is listed in Explorer's Open with menu and under Settings > Default apps for every photo and video format it supports.
+- Portable exe: Settings > Default app > Add to Open with registers Instant Gallery for the current user (nothing is written until you press it), with a button that opens Windows Settings > Default apps and one to remove it again.
+
 ## [0.2.1] - 2026-12-19
 
 ### Fixed

@@ -27,6 +27,13 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 - **Looks like Windows 11.** Mica backdrop, dark and light themes.
 - **Instant start.** A SQLite index means the gallery opens immediately on later launches; a background rescan picks up changes.
 
+- **Open from File Explorer.** Double-click or right-click > Open with a photo or video and it opens straight in the viewer, with the arrow keys stepping through the other files in that folder.
+
+### Open photos from File Explorer
+
+- **Microsoft Store version:** choose Instant Gallery under Windows Settings > Apps > Default apps (the Settings page has a shortcut), or use Open with on any photo or video.
+- **Portable exe:** open Instant Gallery > Settings > Default app > Add to Open with. This registers the exe for your user account only (under `HKCU\Software`); Remove from Open with undoes it. Windows does not let an app make itself the default, so then pick it in Settings > Default apps (the button opens that page) or choose "Always" in Open with. If you move the exe, press Add again.
+
 ### Keyboard shortcuts
 
 | Where | Key | Action |
