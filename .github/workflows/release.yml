@@ -78,7 +78,7 @@ jobs:
         run: ./scripts/release-notes.ps1 -Tag "${{ github.ref_name }}" -OutFile release-notes.md
 
       - name: Create GitHub Release
-        uses: softprops/action-gh-release@v2
+        uses: softprops/action-gh-release@v3
         with:
           body_path: release-notes.md
           files: |
