@@ -160,13 +160,21 @@ Minimum hardware in Partner Center: no special requirements. Recommended: any PC
 
 ## Screenshots
 
-Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, mock data):
+Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, each under 5 MB). They show a demo library of free-licensed sample photos (credits in `packaging/store-screenshots/CREDITS.md`); regenerate them with the scripts in `packaging/demo/`.
 
-1. 01-gallery-dark.png: gallery, dark theme, folder tree expanded (Pictures > Trips > Goa 2026)
-2. 02-gallery-light.png: gallery, light theme
-3. 03-video.png: built-in video player with controls
+1. 01-gallery-dark.png: one timeline of photos and videos, folder tree expanded, dark theme. Caption: "Every photo and video on your PC in one timeline"
+2. 02-gallery-light.png: same, light theme. Caption: "Light and dark themes"
+3. 03-folder-goa-2026.png: a folder with its breadcrumb (Pictures > Trips > Goa 2026). Caption: "A folder tree that matches your disk"
+4. 04-viewer.png: full-window photo viewer. Caption: "A clean, full-window viewer"
+5. 05-viewer-zoom.png: zoomed in on a detailed photo. Caption: "Real zoom, up to 800 percent, at full resolution"
+6. 06-video-player.png: built-in video player with controls. Caption: "Play videos right in the app"
 
-Suggested captions: "One timeline for photos and videos, with a folder tree", "Light and dark themes", "Play videos in the app".
+## Trailer
+
+The Store takes one trailer: the `.mp4` plus a thumbnail image.
+
+- Video: `InstantGallery-trailer.mp4` (1920x1080, 30 fps, about 43 s, H.264, silent AAC track, about 20 MB). Not committed to the repo; rebuild it with `packaging/demo/` (`build_library.py`, `record_trailer.example.sh`, `make_trailer.py`).
+- Thumbnail: `packaging/store-trailer-thumb.png` (1920x1080).
 
 ## Partner Center checklist
 
@@ -174,6 +182,6 @@ Suggested captions: "One timeline for photos and videos, with a folder tree", "L
 2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
 3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
 4. Packages: upload `dist\InstantGallery_0.2.0_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
-5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the three screenshots from `packaging/store-screenshots/` in the order listed. Short description goes in the short description field. Store logos come from the package assets.
+5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the six screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
 6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
 7. Review everything and press Submit to the Store.
