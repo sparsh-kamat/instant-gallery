@@ -108,7 +108,10 @@ impl App {
     pub fn new(ui: &AppWindow, backend: Backend, dark: bool, hwnd: isize) -> Rc<App> {
         // ~2,000 thumbnails, and never more than 384 MiB of pixels.
         let thumbs = Rc::new(RefCell::new(ThumbCache::new(2000, 384 << 20)));
-        let request = Box::new(|id: i64, path: &std::path::Path| with_app(|a| a.backend.request_thumbnail(id, path)));
+        let request = Box::new(|id: i64, path: &std::path::Path| {
+            log::debug!("thumbnail request {id}");
+            with_app(|a| a.backend.request_thumbnail(id, path))
+        });
         let grid = Rc::new(GridModel::new(thumbs.clone(), request));
         grid.set_dark(dark);
         ui.set_rows(ModelRc::from(grid.clone()));
