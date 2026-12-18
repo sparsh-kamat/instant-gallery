@@ -77,7 +77,7 @@ video gallery
 local photos
 photo organizer
 image viewer
-photos without onedrive
+picture viewer
 ```
 
 ## What's new in this version (max 1,500 characters)
@@ -97,7 +97,7 @@ Version 0.2.0
 ## Copyright and trademark info
 
 ```
-© 2026 Sparsh Kamat. Released under the MIT License.
+© 2026 Instant Gallery contributors. Released under the MIT License.
 ```
 
 ## Additional license terms
@@ -164,10 +164,9 @@ Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, mock da
 
 1. 01-gallery-dark.png: gallery, dark theme, folder tree expanded (Pictures > Trips > Goa 2026)
 2. 02-gallery-light.png: gallery, light theme
-3. 03-viewer-zoom.png: photo viewer, zoomed in to 150% with the zoom control visible
-4. 04-video.png: built-in video player with controls
+3. 03-video.png: built-in video player with controls
 
-Suggested captions: "One timeline for photos and videos, with a folder tree", "Light and dark themes", "Zoom up to 800% at full resolution", "Play videos in the app".
+Suggested captions: "One timeline for photos and videos, with a folder tree", "Light and dark themes", "Play videos in the app".
 
 ## Partner Center checklist
 
@@ -175,6 +174,6 @@ Suggested captions: "One timeline for photos and videos, with a folder tree", "L
 2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
 3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
 4. Packages: upload `dist\InstantGallery_0.2.0_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
-5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the four screenshots from `packaging/store-screenshots/` in the order listed. Short description goes in the short description field. Store logos come from the package assets.
+5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the three screenshots from `packaging/store-screenshots/` in the order listed. Short description goes in the short description field. Store logos come from the package assets.
 6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
 7. Review everything and press Submit to the Store.
