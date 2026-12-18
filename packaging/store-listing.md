@@ -1,0 +1,180 @@
+# Microsoft Store listing: Instant Gallery
+
+Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.2.0, language English (United States).
+
+## Product name
+
+```
+Instant Gallery
+```
+
+## Short description (max 100 characters)
+
+```
+A fast, local photo and video gallery. One timeline, folder tree, no account, no telemetry.
+```
+
+## Description (max 10,000 characters, plain text)
+
+```
+Open Photos on its own on Windows 11 today and you get a viewer with no gallery. Finding your pictures and videos as a collection means going through OneDrive. Instant Gallery is a local alternative: it shows the photos and videos already on your PC in one place, with no cloud service involved.
+
+Open it and everything is in a single timeline, grouped by month, with photos and videos mixed together. Filter by All, Photos or Videos. Your Pictures and Videos folders are scanned by default, and you can add any other folder.
+
+A FOLDER TREE THAT MATCHES YOUR DISK
+Every folder that contains photos or videos appears in the sidebar, to any depth, each with its own count. One click opens a folder and expands it, and the app remembers what you had expanded. A breadcrumb under the title shows where you are in nested folders.
+
+INSTANT START
+Instant Gallery keeps a small local index, so your library appears immediately on later launches while a background rescan picks up new and changed files. Thumbnails come from the Windows thumbnail cache, the same one File Explorer uses, so they are quick and consistent.
+
+LOCAL ONLY, PRIVATE BY DESIGN
+There is no account and no sign-in. The app makes no network requests and sends no telemetry or analytics. Your files are only read from the folders you choose. The one time the app touches a file is when you press Delete in the viewer, which moves it to the Recycle Bin. Files that exist only in OneDrive or iCloud show a cloud icon and are never downloaded in the background.
+
+VIEWER WITH REAL ZOOM
+Open any photo in a full-window viewer. Move between items with the keyboard, zoom up to 800 percent with Ctrl plus the mouse wheel, the plus and minus keys or the zoom control, drag to pan, and double-click to switch between fit and 100 percent. When you zoom in, the full-resolution photo is loaded so detail stays sharp. You can also open the file location in File Explorer or delete to the Recycle Bin.
+
+VIDEO PLAYBACK BUILT IN
+Play videos right in the app using Windows Media Foundation with hardware decoding. Seek bar, volume, loop, full screen and controls that hide automatically. It plays the formats Windows can play, and keyboard shortcuts cover play and pause, skipping and volume.
+
+MADE FOR WINDOWS
+Mica backdrop, light and dark themes, and a layout that adapts to small windows. Tile size is adjustable, with Ctrl plus the mouse wheel or the zoom buttons. Sort by date taken or date modified.
+
+OPEN SOURCE
+Instant Gallery is free and open source under the MIT License. You can read the code, report issues and contribute at https://github.com/sparsh-kamat/instant-gallery
+
+Instant Gallery is an independent project by Skamat Applications.
+
+Notes: HEIC and HEIF photos need the HEIF Image Extensions from the Microsoft Store, and HEVC (H.265) video needs the HEVC Video Extensions, both installed from the Store. Without them, those files are skipped or shown without a thumbnail.
+```
+
+## Product features (up to 20, each max 200 characters, one per line)
+
+```
+One timeline of all your photos and videos, grouped by month
+Filter by All, Photos or Videos
+Folder tree in the sidebar: every folder with media, to any depth, with counts
+Opens instantly on later launches thanks to a local index
+No account, no sign-in, no cloud service required
+No telemetry, no analytics, no network requests
+Zoom up to 800% at full resolution, drag to pan, double-click to fit or 100%
+Full-window viewer with keyboard navigation
+Built-in video player with hardware decoding, seek, volume, loop and full screen
+Thumbnails from the Windows shell cache, same as File Explorer
+OneDrive and iCloud online-only files are marked and never downloaded in the background
+Sort by date taken or date modified, adjustable tile size
+Delete sends files to the Recycle Bin
+Mica backdrop with light and dark themes
+Adapts to small windows
+Free and open source under the MIT License
+```
+
+## Search terms (max 7, each max 30 characters)
+
+```
+photo gallery
+photo viewer
+video gallery
+local photos
+photo organizer
+image viewer
+photos without onedrive
+```
+
+## What's new in this version (max 1,500 characters)
+
+```
+Version 0.2.0
+- New folder tree in the sidebar: every folder that holds photos or videos, to any depth, with per-folder counts. One click opens and expands a folder, and the expanded state is remembered.
+- Photo zoom and pan in the viewer: Ctrl+wheel, plus and minus keys or the toolbar zoom control (up to 800%), double-click to switch between fit and 100%, drag to pan. Zooming in loads the full-resolution photo.
+- Grid zoom with Ctrl+wheel and clickable zoom buttons.
+- Confirmation before removing a folder from the app (your files are never touched).
+- Tooltips on the collapsed sidebar icons, hover outline on tiles, and a breadcrumb for nested folders.
+- Smoother sidebar collapse and expand.
+- Small windows: the sidebar collapses automatically and the toolbar adapts instead of being cut off.
+- Fixed: expanding the sidebar no longer scrolls the grid back to the top.
+```
+
+## Copyright and trademark info
+
+```
+© 2026 Sparsh Kamat. Released under the MIT License.
+```
+
+## Additional license terms
+
+```
+Instant Gallery is open source software released under the MIT License: https://github.com/sparsh-kamat/instant-gallery/blob/main/LICENSE
+```
+
+## Developed by
+
+```
+Skamat Applications
+```
+
+## Support contact info (URL)
+
+```
+https://github.com/sparsh-kamat/instant-gallery/issues
+```
+
+## Website (URL)
+
+```
+https://github.com/sparsh-kamat/instant-gallery
+```
+
+## Privacy policy URL
+
+```
+https://github.com/sparsh-kamat/instant-gallery/blob/main/PRIVACY.md
+```
+
+## Category and subcategory
+
+Category: Photo & video (subcategory: Photo & video, if asked; otherwise none).
+
+## Age rating guidance
+
+Instant Gallery only displays files the user already has on their PC. It has no user-generated content sharing, no web access and no purchases, so the expected rating is Everyone (IARC 3+). Honest answers for the IARC questionnaire (category "All other app types", or "Utility, Productivity, Collaboration, Communication"):
+
+- Violence, blood, fear/horror: No
+- Sexuality, nudity: No (the app does not ship or provide any content)
+- Language, profanity, crude humor: No
+- Controlled substances (drugs, alcohol, tobacco): No
+- Gambling or simulated gambling: No
+- Users can interact or exchange content with other users: No
+- Shares the user's location with others: No
+- Allows unrestricted internet access or a web browser: No
+- Collects or shares personal information: No (nothing is collected or transmitted)
+- Digital purchases, in-app purchases or ads: No
+- Provides or links to user-generated content: No (it only displays the user's own local files)
+
+## System requirements (note for the listing or notes field)
+
+```
+Windows 10 version 2004 (build 19041) or later, 64-bit (x64). HEIC and HEIF photos need the HEIF Image Extensions from the Microsoft Store; HEVC (H.265) video needs the HEVC Video Extensions from the Microsoft Store.
+```
+
+Minimum hardware in Partner Center: no special requirements. Recommended: any PC that runs Windows 10 version 2004 or later.
+
+## Screenshots
+
+Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, mock data):
+
+1. 01-gallery-dark.png: gallery, dark theme, folder tree expanded (Pictures > Trips > Goa 2026)
+2. 02-gallery-light.png: gallery, light theme
+3. 03-viewer-zoom.png: photo viewer, zoomed in to 150% with the zoom control visible
+4. 04-video.png: built-in video player with controls
+
+Suggested captions: "One timeline for photos and videos, with a folder tree", "Light and dark themes", "Zoom up to 800% at full resolution", "Play videos in the app".
+
+## Partner Center checklist
+
+1. Pricing and availability: Free, all markets, visibility Public. No trial, no sale pricing.
+2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
+3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
+4. Packages: upload `dist\InstantGallery_0.2.0_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
+5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the four screenshots from `packaging/store-screenshots/` in the order listed. Short description goes in the short description field. Store logos come from the package assets.
+6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
+7. Review everything and press Submit to the Store.
