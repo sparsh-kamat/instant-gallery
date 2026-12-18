@@ -10,9 +10,14 @@ use std::thread;
 use gallery_core::{MediaItem, MediaKind, SortKey};
 use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 
-use crate::app::{post, App};
+use crate::app::{post, with_app, App};
 use crate::backend::Platform;
 use crate::util;
+use crate::{AppWindow, Zoom};
+
+/// Longest side of the full-resolution decode used when zooming (keeps one
+/// picture within what every GPU takes as a texture).
+const MAX_DETAIL: u32 = 8192;
 
 /// How many decoded full images to keep around (current + neighbours).
 const FULL_CACHE: usize = 6;
@@ -25,6 +30,12 @@ pub struct ViewerState {
     full: HashMap<i64, Image>,
     full_order: VecDeque<i64>,
     inflight: HashSet<i64>,
+    /// The picture the zoom asked a full-resolution decode for.
+    detail_asked: Option<i64>,
+    /// That decode, once it arrived (only for the item on screen).
+    detail: Option<(i64, Image)>,
+    /// True size of the item on screen, as the metadata reports it.
+    pub dims: Option<(u32, u32)>,
 }
 
 impl ViewerState {
@@ -47,6 +58,8 @@ impl ViewerState {
     }
 
     fn clear(&mut self) {
+        self.detail_asked = None;
+        self.detail = None;
         self.full.clear();
         self.full_order.clear();
         self.inflight.clear();
@@ -57,6 +70,8 @@ pub struct DecodeJob {
     pub id: i64,
     pub path: PathBuf,
     pub video: bool,
+    /// A zoom request: the full-resolution picture of the item on screen.
+    pub detail: bool,
     pub width: u32,
     pub height: u32,
 }
@@ -103,12 +118,22 @@ impl DecodeWorker {
                 .and_then(|rgba| util::to_pixel_buffer(&rgba))
                 .map_err(|e| format!("{e:#}"));
             let id = job.id;
-            post(move |app| app.on_decoded(id, buffer));
+            let detail = job.detail;
+            post(move |app| app.on_decoded(id, detail, buffer));
         });
         if let Err(e) = spawned {
             log::error!("could not start the viewer decoder: {e}");
         }
         DecodeWorker { shared }
+    }
+
+    /// Run `job` next without dropping what is queued.
+    pub fn submit_first(&self, job: DecodeJob) {
+        let (lock, cv) = &*self.shared;
+        if let Ok(mut q) = lock.lock() {
+            q.jobs.push_front(job);
+            cv.notify_one();
+        }
     }
 
     pub fn submit(&self, jobs: Vec<DecodeJob>) {
@@ -166,13 +191,31 @@ impl App {
         ui.set_viewer_error("".into());
         ui.set_focused_flat(flat as i32);
 
-        let full = {
+        let (full, new_item) = {
             let mut v = self.viewer.borrow_mut();
+            let new_item = !v.open || v.id != item.id;
             v.open = true;
             v.flat = flat;
             v.id = item.id;
-            v.full.get(&item.id).cloned()
+            v.dims = item.meta.width.zip(item.meta.height);
+            if new_item {
+                v.detail_asked = None;
+                v.detail = None;
+            }
+            let img = v.detail.as_ref().filter(|(id, _)| *id == item.id).map(|(_, i)| i.clone());
+            (img.or_else(|| v.full.get(&item.id).cloned()), new_item)
         };
+        {
+            // Zoom starts at fit for every new item.
+            let z = ui.global::<Zoom>();
+            let (fw, fh) = item.meta.width.zip(item.meta.height).unwrap_or((0, 0));
+            z.set_full_w(if video { 0 } else { fw as i32 });
+            z.set_full_h(if video { 0 } else { fh as i32 });
+            z.set_dpi(ui.window().scale_factor());
+            if new_item {
+                z.set_reset_token(z.get_reset_token().wrapping_add(1));
+            }
+        }
         match full {
             Some(img) => {
                 ui.set_viewer_image(img);
@@ -197,7 +240,7 @@ impl App {
                     continue;
                 }
                 v.inflight.insert(it.id);
-                jobs.push(DecodeJob { id: it.id, path: it.path.clone(), video: it.kind == MediaKind::Video, width: w, height: h });
+                jobs.push(DecodeJob { id: it.id, path: it.path.clone(), video: it.kind == MediaKind::Video, detail: false, width: w, height: h });
             }
             // Anything not queued anymore will not arrive; let it be re-queued later.
             let queued: HashSet<i64> = jobs.iter().map(|j| j.id).collect();
@@ -255,22 +298,38 @@ impl App {
         }
     }
 
-    pub fn on_decoded(&self, id: i64, result: Result<SharedPixelBuffer<Rgba8Pixel>, String>) {
+    pub fn on_decoded(&self, id: i64, detail: bool, result: Result<SharedPixelBuffer<Rgba8Pixel>, String>) {
         let current = {
             let mut v = self.viewer.borrow_mut();
-            v.inflight.remove(&id);
+            if !detail {
+                v.inflight.remove(&id);
+            }
             if !v.open {
                 return;
             }
             v.id == id
         };
         let Some(ui) = self.ui.upgrade() else { return };
+        if detail {
+            // Only the zoomed item is interesting; a failure keeps the fitted picture.
+            match result {
+                Ok(buffer) if current => {
+                    let img = Image::from_rgba8(buffer);
+                    self.viewer.borrow_mut().detail = Some((id, img.clone()));
+                    ui.set_viewer_image(img);
+                }
+                Ok(_) => {}
+                Err(e) => log::warn!("full-resolution decode failed for {id}: {e}"),
+            }
+            return;
+        }
         match result {
             Ok(buffer) => {
                 let img = Image::from_rgba8(buffer);
                 self.viewer.borrow_mut().remember(id, img.clone());
                 // A video's poster never replaces live frames.
-                if current && !self.video_showing_frames(id) {
+                let has_detail = self.viewer.borrow().detail.as_ref().is_some_and(|(d, _)| *d == id);
+                if current && !has_detail && !self.video_showing_frames(id) {
                     ui.set_viewer_image(img);
                     ui.set_viewer_loading(false);
                 }
@@ -283,6 +342,28 @@ impl App {
                 }
             }
         }
+    }
+
+    /// The zoom went past the loaded resolution: decode the picture at (up
+    /// to) its real size, once per item. The fitted picture stays on screen
+    /// until it is ready.
+    pub fn viewer_need_detail(&self) {
+        let Some(item) = self.current_item() else { return };
+        if item.kind == MediaKind::Video {
+            return;
+        }
+        let (fw, fh) = {
+            let mut v = self.viewer.borrow_mut();
+            if v.detail_asked == Some(item.id) {
+                return;
+            }
+            v.detail_asked = Some(item.id);
+            v.dims.unwrap_or((MAX_DETAIL, MAX_DETAIL))
+        };
+        let side = fw.max(fh).max(1);
+        let k = (MAX_DETAIL as f64 / side as f64).min(1.0);
+        let (w, h) = (((fw as f64 * k).round() as u32).max(1), ((fh as f64 * k).round() as u32).max(1));
+        self.decoder.submit_first(DecodeJob { id: item.id, path: item.path.clone(), video: false, detail: true, width: w, height: h });
     }
 
     fn current_item(&self) -> Option<MediaItem> {
@@ -328,4 +409,9 @@ impl App {
             post(move |app| app.after_delete(item, result));
         });
     }
+}
+
+/// Hook the zoom's request for more detail up to the app.
+pub fn wire_zoom(ui: &AppWindow) {
+    ui.global::<Zoom>().on_need_detail(|| with_app(|a| a.viewer_need_detail()));
 }

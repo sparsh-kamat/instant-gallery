@@ -47,6 +47,20 @@ export global Video {
     }
 }
 
+// Data the zoom needs from Rust (src/viewer.rs), plus the request for a
+// full-resolution decode once the picture is zoomed past what is loaded.
+export global Zoom {
+    // True pixel size of the photo on screen (0 until known).
+    in-out property <int> full-w;
+    in-out property <int> full-h;
+    // Physical pixels per logical pixel, so 100% means real pixels.
+    in-out property <float> dpi: 1;
+    // Bumped when another item is shown: the view snaps back to fit.
+    in-out property <int> reset-token;
+    // The view is zoomed past the loaded resolution.
+    callback need-detail;
+}
+
 component NavArrow inherits Rectangle {
     in property <string> glyph;
     in property <bool> available;
@@ -385,6 +399,172 @@ export component Viewer inherits Rectangle {
         Video.toggle-play();
     }
 
+    // ---- Zoom and pan (photos only) -------------------------------------
+    // `z` is the scale in screen pixels per image pixel (1 = 100%). Targets
+    // (tz, tcx, tcy) change at once; the shown values animate towards them.
+    property <bool> fitted: true;
+    property <float> manual-z: 1;
+    property <length> tcx;
+    property <length> tcy;
+    // Another item just appeared: jump instead of animating.
+    property <bool> snap;
+    // The photo area (the video fills the whole layer).
+    property <length> aw: root.width;
+    property <length> ah: root.is-video ? root.height : max(1px, root.height - root.bar-height - 36px);
+    property <float> dpi: max(0.5, Zoom.dpi);
+    property <float> nw: Zoom.full-w > 0 ? Zoom.full-w : max(1, root.image.width);
+    property <float> nh: Zoom.full-h > 0 ? Zoom.full-h : max(1, root.image.height);
+    property <float> fit-z: min(root.aw / 1px * root.dpi / root.nw, root.ah / 1px * root.dpi / root.nh);
+    property <float> max-z: 8;
+    property <float> tz: root.fitted ? root.fit-z : clamp(root.manual-z, root.fit-z, max(root.fit-z, root.max-z));
+    property <float> zs: root.tz;
+    property <length> cx: root.tcx;
+    property <length> cy: root.tcy;
+    property <bool> zoomed: !root.is-video && root.tz > root.fit-z * 1.003;
+    property <bool> can-zoom: !root.is-video && root.open && root.image.width > 0;
+    // How far the picture may be panned from the centre at scale `s`.
+    pure function limit-x(s: float) -> length {
+        max(0px, (root.nw * s / root.dpi * 1px - root.aw) / 2)
+    }
+    pure function limit-y(s: float) -> length {
+        max(0px, (root.nh * s / root.dpi * 1px - root.ah) / 2)
+    }
+    pure function next-step(s: float) -> float {
+        s < 0.248 ? 0.25 : s < 0.328 ? 0.33 : s < 0.498 ? 0.5 : s < 0.668 ? 0.67 : s < 0.998 ? 1 : s < 1.498 ? 1.5 : s < 1.998 ? 2 : s < 2.998 ? 3 : s < 3.998 ? 4 : 8
+    }
+    pure function prev-step(s: float) -> float {
+        s > 4.002 ? 4 : s > 3.002 ? 3 : s > 2.002 ? 2 : s > 1.502 ? 1.5 : s > 1.002 ? 1 : s > 0.672 ? 0.67 : s > 0.502 ? 0.5 : s > 0.332 ? 0.33 : s > 0.252 ? 0.25 : 0
+    }
+    function clamp-pan() {
+        root.tcx = clamp(root.tcx, -root.limit-x(root.tz), root.limit-x(root.tz));
+        root.tcy = clamp(root.tcy, -root.limit-y(root.tz), root.limit-y(root.tz));
+    }
+    function ask-detail() {
+        if root.can-zoom && root.nw > root.image.width * 1.01 && root.tz > root.fit-z * 1.003 {
+            Zoom.need-detail();
+        }
+    }
+    public function go-fit() {
+        root.fitted = true;
+        root.tcx = 0px;
+        root.tcy = 0px;
+    }
+    // Scale to `s`. (fx, fy) is a point relative to the middle of the area:
+    // it stays under the pointer, or (`centre`) moves to the middle.
+    function zoom-to(s: float, fx: length, fy: length, centre: bool) {
+        let old = root.tz;
+        let r = s / old;
+        let ox = clamp(root.tcx, -root.limit-x(old), root.limit-x(old));
+        let oy = clamp(root.tcy, -root.limit-y(old), root.limit-y(old));
+        if s <= root.fit-z * 1.003 {
+            root.go-fit();
+            return;
+        }
+        root.fitted = false;
+        root.manual-z = min(s, root.max-z);
+        root.tcx = centre ? -(fx - ox) * r : fx - (fx - ox) * r;
+        root.tcy = centre ? -(fy - oy) * r : fy - (fy - oy) * r;
+        root.clamp-pan();
+        root.ask-detail();
+    }
+    function zoom-step(dir: int, fx: length, fy: length) {
+        if dir > 0 {
+            let n = min(root.max-z, root.next-step(root.tz));
+            if n > root.tz * 1.001 {
+                root.zoom-to(n, fx, fy, false);
+            }
+        } else {
+            let p = root.prev-step(root.tz);
+            if root.zoomed {
+                root.zoom-to(p <= root.fit-z * 1.003 ? root.fit-z : p, fx, fy, false);
+            }
+        }
+    }
+    // Fit <-> 100% (double click), centred on (fx, fy).
+    function toggle-zoom(fx: length, fy: length) {
+        if root.zoomed {
+            root.go-fit();
+        } else {
+            root.zoom-to(root.fit-z < 0.998 ? 1 : min(root.max-z, root.next-step(root.fit-z)), fx, fy, true);
+        }
+    }
+    function pan-by(dx: length, dy: length) {
+        root.clamp-pan();
+        root.tcx += dx;
+        root.tcy += dy;
+        root.clamp-pan();
+    }
+    // Zoom from the keyboard or the toolbar (around the middle).
+    public function zoom-in() { root.zoom-step(1, 0px, 0px); }
+    public function zoom-out() { root.zoom-step(-1, 0px, 0px); }
+    // Keys for the photo on screen; true when handled.
+    public function handle-key(e: KeyEvent) -> bool {
+        if !root.can-zoom || e.modifiers.alt {
+            return false;
+        }
+        if e.text == "+" || e.text == "=" {
+            root.zoom-in();
+            return true;
+        }
+        if e.text == "-" || e.text == "_" {
+            root.zoom-out();
+            return true;
+        }
+        if e.text == "0" {
+            root.go-fit();
+            return true;
+        }
+        if root.zoomed && !e.modifiers.control {
+            if e.text == Key.LeftArrow {
+                root.pan-by(80px, 0px);
+                return true;
+            }
+            if e.text == Key.RightArrow {
+                root.pan-by(-80px, 0px);
+                return true;
+            }
+            if e.text == Key.UpArrow {
+                root.pan-by(0px, 80px);
+                return true;
+            }
+            if e.text == Key.DownArrow {
+                root.pan-by(0px, -80px);
+                return true;
+            }
+        }
+        return false;
+    }
+    property <int> reset-seen: Zoom.reset-token;
+    changed reset-seen => {
+        root.snap = true;
+        root.go-fit();
+        snap-timer.start();
+        snap-timer.restart();
+    }
+    // Window resized: the shown picture re-clamps by itself; make sure a
+    // pending detail request is not lost when the fit size changes.
+    changed fit-z => {
+        root.clamp-pan();
+    }
+    // Wheel notches pile up here; touchpads send many small deltas.
+    property <float> wheel-acc;
+    property <length> drag-x0;
+    property <length> drag-y0;
+
+    snap-timer := Timer {
+        interval: 80ms;
+        running: false;
+        triggered => {
+            self.running = false;
+            root.snap = false;
+        }
+    }
+
+    animate zs, cx, cy {
+        duration: root.snap || hover-area.pressed ? 0ms : 120ms;
+        easing: ease-out;
+    }
+
     property <length> bar-height: 56px;
     // No mouse movement for a while.
     property <bool> idle;
@@ -443,7 +623,21 @@ export component Viewer inherits Rectangle {
     // Tracks the mouse (auto-hide, side arrows), swallows clicks and, for
     // videos, toggles playback (click) and full screen (double-click).
     hover-area := TouchArea {
-        mouse-cursor: root.chrome-hidden ? MouseCursor.none : MouseCursor.default;
+        mouse-cursor: root.chrome-hidden ? MouseCursor.none : root.zoomed ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+        pointer-event(e) => {
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down && root.zoomed {
+                root.clamp-pan();
+                root.drag-x0 = root.tcx;
+                root.drag-y0 = root.tcy;
+            }
+        }
+        moved => {
+            if self.pressed && root.zoomed {
+                root.tcx = root.drag-x0 + (self.mouse-x - self.pressed-x);
+                root.tcy = root.drag-y0 + (self.mouse-y - self.pressed-y);
+                root.clamp-pan();
+            }
+        }
         changed mouse-x => {
             root.poke();
         }
@@ -458,10 +652,37 @@ export component Viewer inherits Rectangle {
         double-clicked => {
             if root.is-video {
                 Video.toggle-fullscreen();
+            } else if root.can-zoom {
+                root.toggle-zoom(self.mouse-x - root.aw / 2, self.mouse-y - root.bar-height - root.ah / 2);
             }
         }
         scroll-event(e) => {
-            if e.delta-y > 0 {
+            if root.is-video || !root.can-zoom {
+                if e.delta-y > 0 {
+                    root.step(-1);
+                } else if e.delta-y < 0 {
+                    root.step(1);
+                }
+            } else if e.modifiers.control {
+                // Zoom around the pointer, one step per notch.
+                if root.wheel-acc * e.delta-y < 0 {
+                    root.wheel-acc = 0;
+                }
+                root.wheel-acc += e.delta-y / 1px;
+                if root.wheel-acc >= 60 {
+                    root.wheel-acc = 0;
+                    root.zoom-step(1, self.mouse-x - root.aw / 2, self.mouse-y - root.bar-height - root.ah / 2);
+                } else if root.wheel-acc <= -60 {
+                    root.wheel-acc = 0;
+                    root.zoom-step(-1, self.mouse-x - root.aw / 2, self.mouse-y - root.bar-height - root.ah / 2);
+                }
+            } else if root.zoomed {
+                if e.modifiers.shift {
+                    root.pan-by(e.delta-y != 0px ? e.delta-y : e.delta-x, 0px);
+                } else {
+                    root.pan-by(e.delta-x, e.delta-y);
+                }
+            } else if e.delta-y > 0 {
                 root.step(-1);
             } else if e.delta-y < 0 {
                 root.step(1);
@@ -470,15 +691,27 @@ export component Viewer inherits Rectangle {
         }
 
         // The picture, or the current video frame (letterboxed on black).
-        Image {
+        Rectangle {
             x: 0;
             y: root.is-video ? 0 : root.bar-height;
-            width: root.width;
-            height: root.is-video ? root.height : root.height - root.bar-height - 36px;
-            source: root.image;
-            image-fit: contain;
-            accessible-role: AccessibleRole.image;
-            accessible-label: root.title;
+            width: root.aw;
+            height: root.ah;
+            clip: true;
+
+            Image {
+                property <length> shown-w: root.nw * root.zs / root.dpi * 1px;
+                property <length> shown-h: root.nh * root.zs / root.dpi * 1px;
+                x: root.is-video ? 0 : (root.aw - self.shown-w) / 2 + clamp(root.cx, -root.limit-x(root.zs), root.limit-x(root.zs));
+                y: root.is-video ? 0 : (root.ah - self.shown-h) / 2 + clamp(root.cy, -root.limit-y(root.zs), root.limit-y(root.zs));
+                width: root.is-video ? root.aw : self.shown-w;
+                height: root.is-video ? root.ah : self.shown-h;
+                source: root.image;
+                image-fit: contain;
+                // Past 300% single pixels show as crisp squares.
+                image-rendering: !root.is-video && root.zs > 3 && root.image.width >= root.nw * 0.99 ? ImageRendering.pixelated : ImageRendering.smooth;
+                accessible-role: AccessibleRole.image;
+                accessible-label: root.title;
+            }
         }
 
         // Loading / buffering. Shown after a short delay so quick loads don't flicker.
@@ -756,6 +989,52 @@ export component Viewer inherits Rectangle {
 
                     Rectangle {
                         width: 8px;
+                    }
+
+                    if root.can-zoom : VerticalLayout {
+                        alignment: center;
+                        HorizontalLayout {
+                            spacing: 0px;
+                            IconButton {
+                                glyph: "\u{E71F}";
+                                label: "Zoom out (-)";
+                                foreground: white;
+                                hover-fill: #ffffff14;
+                                pressed-fill: #ffffff0a;
+                                enabled: root.zoomed;
+                                clicked => { root.zoom-out(); }
+                            }
+
+                            Rectangle {
+                                width: 52px;
+                                height: 36px;
+                                border-radius: 4px;
+                                background: pct-ta.pressed ? #ffffff0a : pct-ta.has-hover ? #ffffff14 : transparent;
+                                accessible-role: button;
+                                accessible-label: "Zoom " + Math.round(root.tz * 100) + "%. Click to fit";
+                                Text {
+                                    text: Math.round(root.tz * 100) + "%";
+                                    color: white;
+                                    font-size: 13px;
+                                    horizontal-alignment: center;
+                                    vertical-alignment: center;
+                                }
+
+                                pct-ta := TouchArea {
+                                    clicked => { root.go-fit(); }
+                                }
+                            }
+
+                            IconButton {
+                                glyph: "\u{E8A3}";
+                                label: "Zoom in (+)";
+                                foreground: white;
+                                hover-fill: #ffffff14;
+                                pressed-fill: #ffffff0a;
+                                enabled: root.tz < root.max-z * 0.999;
+                                clicked => { root.zoom-in(); }
+                            }
+                        }
                     }
 
                     VerticalLayout {
