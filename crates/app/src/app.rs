@@ -450,10 +450,18 @@ impl App {
     pub fn select_folder(&self, path: &str) {
         let Some(ui) = self.ui.upgrade() else { return };
         let path = PathBuf::from(path);
-        if folders::find(&self.tree.borrow(), &path).is_none() {
-            return;
+        let has_children = match folders::find(&self.tree.borrow(), &path) {
+            Some(n) => !n.children.is_empty(),
+            None => return,
+        };
+        let already_selected = *self.view.borrow() == View::Folder(path.clone());
+        let expanded = self.expanded.borrow().contains(&path);
+        self.show_view(&ui, NAV_FOLDER_BASE, View::Folder(path.clone()));
+        // Explorer style: a click opens a collapsed folder; clicking the
+        // already-selected folder toggles it.
+        if has_children && (already_selected || !expanded) {
+            self.toggle_folder(&path.to_string_lossy());
         }
-        self.show_view(&ui, NAV_FOLDER_BASE, View::Folder(path));
     }
 
     fn show_view(&self, ui: &AppWindow, id: i32, view: View) {
@@ -518,8 +526,12 @@ impl App {
             return;
         }
         let anchor = (self.top_row.get() > 0).then(|| self.grid.first_flat_of_row(self.top_row.get())).flatten();
+        let started = std::time::Instant::now();
         self.columns.set(columns);
         self.grid.relayout(columns, &|s, c| self.backend.layout_rows(s, c));
+        if std::env::var_os("IG_FRAMETIMES").is_some() {
+            eprintln!("relayout_ms {:.2} columns {columns}", started.elapsed().as_secs_f64() * 1000.0);
+        }
         let Some(ui) = self.ui.upgrade() else { return };
         ui.invoke_reset_top();
         // Keep roughly the same photos at the top of the window.
@@ -655,8 +667,28 @@ impl App {
     }
 }
 
+/// Debug aid (`IG_FRAMETIMES=1`): print the gap between rendered frames to stderr.
+fn install_frame_timer(ui: &AppWindow) {
+    use slint::{ComponentHandle, RenderingState};
+    let last = std::cell::Cell::new(None::<std::time::Instant>);
+    let res = ui.window().set_rendering_notifier(move |state, _| {
+        if let RenderingState::AfterRendering = state {
+            let now = std::time::Instant::now();
+            if let Some(prev) = last.replace(Some(now)) {
+                eprintln!("frame_gap_ms {:.1}", (now - prev).as_secs_f64() * 1000.0);
+            }
+        }
+    });
+    if let Err(e) = res {
+        eprintln!("IG_FRAMETIMES: rendering notifier unavailable: {e}");
+    }
+}
+
 /// Connect the Slint callbacks to the app.
 pub fn wire(ui: &AppWindow) {
+    if std::env::var_os("IG_FRAMETIMES").is_some_and(|v| v == "1") {
+        install_frame_timer(ui);
+    }
     ui.on_nav_select(|id| with_app(|a| a.select_nav(id)));
     ui.on_nav_toggled(|c| with_app(|a| a.nav_toggled(c)));
     ui.on_add_folder(|| with_app(|a| a.add_folder()));

@@ -24,6 +24,8 @@ export component AppWindow inherits Window {
     in property <string> version;
     in property <bool> mock;
     in-out property <bool> nav-collapsed;
+    // Width the nav pane is heading to (its own width follows with an animation).
+    property <length> nav-target: root.nav-collapsed ? 48px : 256px;
     in-out property <int> selected-nav: 0;
     in-out property <bool> settings-open;
     in property <string> count-all: "0";
@@ -245,9 +247,15 @@ export component AppWindow inherits Window {
             accept
         }
 
-        HorizontalLayout {
+        // The nav animates its width, but the gallery lays out for the nav's
+        // final width straight away and is only clipped by the moving edge, so
+        // the grid is laid out once per toggle instead of once per frame.
+        Rectangle {
             nav := NavPane {
-                width: root.nav-collapsed ? 48px : 256px;
+                x: 0;
+                y: 0;
+                height: parent.height;
+                width: root.nav-target;
                 animate width { duration: 200ms; easing: cubic-bezier(0.1, 0.9, 0.2, 1); }
                 collapsed <=> root.nav-collapsed;
                 selected: root.selected-nav;
@@ -271,7 +279,10 @@ export component AppWindow inherits Window {
 
             // Content "card" on top of the base layer, Windows 11 style.
             Rectangle {
-                horizontal-stretch: 1;
+                x: nav.width;
+                y: 0;
+                width: parent.width - nav.width;
+                height: parent.height;
                 card := Rectangle {
                     x: 0;
                     y: 0;
@@ -285,6 +296,10 @@ export component AppWindow inherits Window {
                     clip: true;
 
                     VerticalLayout {
+                        x: root.nav-target - nav.width;
+                        y: 0;
+                        width: root.width - root.nav-target + 2px;
+                        height: parent.height;
                         padding-right: 2px;
                         padding-bottom: 2px;
 

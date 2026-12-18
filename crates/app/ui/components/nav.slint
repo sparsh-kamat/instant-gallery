@@ -118,7 +118,6 @@ component FolderRow inherits Rectangle {
 
         ta := TouchArea {
             clicked => { root.select(); }
-            double-clicked => { root.toggle(); }
 
             Icon {
                 x: root.collapsed ? 10px : root.indent + 28px;
