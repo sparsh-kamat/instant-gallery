@@ -92,7 +92,7 @@ fn main() -> anyhow::Result<()> {
         let (tx, rx) = crossbeam_channel::unbounded();
         let t = Instant::now();
         let handle = library::start(
-            LibraryConfig { db_path: tmp.path().join("pipeline.db"), roots: roots.clone() },
+            LibraryConfig::new(tmp.path().join("pipeline.db"), roots.clone()),
             Arc::new(NoMetadata),
             move |ev| {
                 let _ = tx.send((Instant::now(), ev));

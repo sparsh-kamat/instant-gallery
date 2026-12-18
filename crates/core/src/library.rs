@@ -49,6 +49,18 @@ pub struct LibraryConfig {
     /// decides which to use; the library just scans what it is given.
     /// See [`load_saved_roots`].
     pub roots: Vec<PathBuf>,
+    /// Scan the roots right after loading the cache (the normal case). When
+    /// false the library sends the cached `Items` and then waits: a scan
+    /// starts only on [`LibraryHandle::rescan`] or [`LibraryHandle::set_roots`].
+    /// Used when the app was started to open a single file.
+    pub scan_on_start: bool,
+}
+
+impl LibraryConfig {
+    /// A config that scans on start.
+    pub fn new(db_path: PathBuf, roots: Vec<PathBuf>) -> LibraryConfig {
+        LibraryConfig { db_path, roots, scan_on_start: true }
+    }
 }
 
 /// Settings key under which [`LibraryHandle::set_roots`] stores the roots
@@ -266,7 +278,7 @@ impl Worker {
             pool,
             items: HashMap::new(),
             dirty: false,
-            rescan_pending: true,
+            rescan_pending: config.scan_on_start,
             pass_abort: Arc::new(AtomicBool::new(false)),
             forgotten: HashSet::new(),
         };
@@ -613,8 +625,12 @@ mod tests {
 
     impl Harness {
         fn start(db: &Path, roots: Vec<PathBuf>, provider: Arc<dyn MetadataProvider>) -> Harness {
+            Self::start_with(LibraryConfig::new(db.to_path_buf(), roots), provider)
+        }
+
+        fn start_with(config: LibraryConfig, provider: Arc<dyn MetadataProvider>) -> Harness {
             let (tx, events) = unbounded();
-            let handle = start(LibraryConfig { db_path: db.to_path_buf(), roots }, provider, move |ev| {
+            let handle = start(config, provider, move |ev| {
                 let _ = tx.send(ev);
             });
             Harness { handle: Some(handle), events }
@@ -683,6 +699,30 @@ mod tests {
         assert_eq!(decode_roots(&encode_roots(&roots)), roots);
         assert!(decode_roots("").is_empty());
         assert_eq!(decode_roots("\r\nC:\\x\r\n\n"), vec![PathBuf::from(r"C:\x")]);
+    }
+
+    #[test]
+    fn no_scan_until_asked_when_scan_on_start_is_false() {
+        let media = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let root = media.path().to_path_buf();
+        touch(&root.join("a.jpg"), 10);
+
+        let config = LibraryConfig {
+            db_path: data.path().join("library.db"),
+            roots: vec![root],
+            scan_on_start: false,
+        };
+        let h = Harness::start_with(config, Arc::new(NoMetadata));
+        assert!(h.expect_items().is_empty());
+        // No scan: nothing arrives, but the thread still answers commands.
+        assert!(h.events.recv_timeout(Duration::from_millis(500)).is_err());
+        h.handle().set_setting("k", "v");
+        assert_eq!(h.handle().get_setting("k").as_deref(), Some("v"));
+        // The first rescan runs the normal pass.
+        h.handle().rescan();
+        let events = h.until_finished();
+        assert_eq!(last_items(&events).expect("items").len(), 1);
     }
 
     #[test]

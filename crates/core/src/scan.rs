@@ -1,7 +1,7 @@
 //! Recursive listing of media files.
 
 use std::fs::{self, DirEntry, Metadata};
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 use std::time::{SystemTime, UNIX_EPOCH};
 
@@ -155,13 +155,62 @@ fn visit_entry<'s>(
     if is_hidden_or_system(&meta) {
         return;
     }
-    let modified = meta.modified().map(unix_seconds).unwrap_or(0);
-    // `created` is unsupported on some file systems; fall back to modified.
-    let created = meta.created().map(unix_seconds).unwrap_or(modified);
     if path.to_str().is_none() {
         return;
     }
-    files.push(FileEntry { path, kind, size: meta.len(), modified, created });
+    files.push(entry_from(path, kind, &meta));
+}
+
+fn entry_from(path: PathBuf, kind: MediaKind, meta: &Metadata) -> FileEntry {
+    let modified = meta.modified().map(unix_seconds).unwrap_or(0);
+    // `created` is unsupported on some file systems; fall back to modified.
+    let created = meta.created().map(unix_seconds).unwrap_or(modified);
+    FileEntry { path, kind, size: meta.len(), modified, created }
+}
+
+/// List the photos and videos directly inside `dir` (not its subfolders),
+/// with the same filtering as [`scan_roots`]: dot-files (macOS `._` resource
+/// forks), hidden and system files and symlinks are skipped; cloud
+/// placeholders are listed like any file (nothing is read, so nothing is
+/// downloaded). Output order is unspecified; an unreadable folder gives an
+/// empty list.
+pub fn list_folder(dir: &Path) -> Vec<FileEntry> {
+    let read = match fs::read_dir(dir) {
+        Ok(r) => r,
+        Err(e) => {
+            log::warn!("scan: cannot read {}: {e}", dir.display());
+            return Vec::new();
+        }
+    };
+    let mut out = Vec::new();
+    for entry in read.flatten() {
+        let Ok(file_type) = entry.file_type() else { continue };
+        if !file_type.is_file() {
+            continue;
+        }
+        let name = entry.file_name();
+        let Some(name) = name.to_str() else { continue };
+        if name.starts_with('.') {
+            continue;
+        }
+        let path = entry.path();
+        let Some(kind) = MediaKind::from_path(&path) else { continue };
+        let Ok(meta) = entry.metadata() else { continue };
+        if is_hidden_or_system(&meta) {
+            continue;
+        }
+        out.push(entry_from(path, kind, &meta));
+    }
+    out
+}
+
+/// The [`FileEntry`] of one file the user asked for by name, or `None` if it
+/// is not an existing photo / video file. Unlike [`list_folder`] it does not
+/// hide dot-files or hidden files: the user explicitly picked this one.
+pub fn file_entry(path: &Path) -> Option<FileEntry> {
+    let kind = MediaKind::from_path(path)?;
+    let meta = fs::metadata(path).ok()?;
+    meta.is_file().then(|| entry_from(path.to_path_buf(), kind, &meta))
 }
 
 #[cfg(windows)]
@@ -226,6 +275,35 @@ mod tests {
         touch(&r.join("System Volume Information/j.jpg"), 1);
         touch(&r.join("sub/._k.jpg"), 1);
         dir
+    }
+
+    #[test]
+    fn list_folder_is_flat_and_filtered() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(&root.join("a.jpg"), 3);
+        touch(&root.join("B.MP4"), 3);
+        touch(&root.join("notes.txt"), 3);
+        touch(&root.join("._a.jpg"), 3);
+        touch(&root.join("sub").join("deep.jpg"), 3);
+        let got = names(&list_folder(root), root);
+        assert_eq!(got, ["a.jpg", "B.MP4"].iter().map(|s| s.to_string()).collect());
+        assert!(list_folder(&root.join("missing")).is_empty());
+    }
+
+    #[test]
+    fn file_entry_checks_kind_and_existence() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        touch(&root.join("a.jpg"), 7);
+        touch(&root.join("a.txt"), 7);
+        touch(&root.join("._hidden.jpg"), 7);
+        let e = file_entry(&root.join("a.jpg")).unwrap();
+        assert_eq!((e.kind, e.size), (MediaKind::Photo, 7));
+        assert!(file_entry(&root.join("a.txt")).is_none());
+        assert!(file_entry(&root.join("nope.jpg")).is_none());
+        assert!(file_entry(root).is_none());
+        assert!(file_entry(&root.join("._hidden.jpg")).is_some());
     }
 
     #[test]

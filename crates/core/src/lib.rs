@@ -4,6 +4,7 @@
 //! * [`folders`]: folder tree (with recursive counts) for the sidebar.
 //! * [`index`]: SQLite cache of everything we know about each file.
 //! * [`library`]: background orchestration (cache -> scan -> diff -> metadata -> events).
+//! * [`opened`]: opening one file from the command line and listing its folder.
 //! * [`timeline`]: month grouping and row layout for the virtualised grid.
 //!
 //! Nothing in this crate calls Windows APIs; platform metadata comes in through
@@ -12,6 +13,7 @@
 pub mod folders;
 pub mod index;
 pub mod library;
+pub mod opened;
 pub mod scan;
 pub mod timeline;
 
