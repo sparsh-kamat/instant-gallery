@@ -24,14 +24,17 @@ use crate::{RowData, TileData};
 
 /// LRU of decoded thumbnails, bounded by count and by bytes.
 pub struct ThumbCache {
-    map: HashMap<i64, (Image, u64, usize)>,
+    /// id -> (image, LRU stamp, bytes, the size it was *requested* at).
+    map: HashMap<i64, (Image, u64, usize, u32)>,
     order: BTreeMap<u64, i64>,
     stamp: u64,
     bytes: usize,
     max_items: usize,
     max_bytes: usize,
-    /// Requested and not yet answered.
-    pub pending: HashSet<i64>,
+    /// Requested and not yet answered, with the size asked for.
+    pub pending: HashMap<i64, u32>,
+    /// Size (longest edge) thumbnails should have; smaller cached ones are upgraded.
+    pub want: u32,
     /// Failed to load; not retried until the next rescan.
     pub failed: HashSet<i64>,
 }
@@ -45,7 +48,8 @@ impl ThumbCache {
             bytes: 0,
             max_items,
             max_bytes,
-            pending: HashSet::new(),
+            pending: HashMap::new(),
+            want: 0,
             failed: HashSet::new(),
         }
     }
@@ -66,9 +70,34 @@ impl ThumbCache {
         self.map.get(&id).map(|e| e.0.clone())
     }
 
-    pub fn insert(&mut self, id: i64, image: Image, bytes: usize) {
+    /// Size the cached image for `id` was requested at.
+    #[cfg(test)]
+    pub fn size_of(&self, id: i64) -> Option<u32> {
+        self.map.get(&id).map(|e| e.3)
+    }
+
+    /// Re-tag a cached image (a failed upgrade must not be retried forever).
+    pub fn retag(&mut self, id: i64, size: u32) {
+        if let Some(e) = self.map.get_mut(&id) {
+            e.3 = size;
+        }
+    }
+
+    /// Should a request go out for `id` now? (None cached or cached smaller
+    /// than wanted; not pending; not failed without an image.)
+    pub fn needs_request(&self, id: i64) -> bool {
+        if self.pending.contains_key(&id) {
+            return false;
+        }
+        match self.map.get(&id) {
+            Some(e) => e.3 < self.want,
+            None => !self.failed.contains(&id),
+        }
+    }
+
+    pub fn insert(&mut self, id: i64, image: Image, bytes: usize, size: u32) {
         self.stamp += 1;
-        if let Some(old) = self.map.insert(id, (image, self.stamp, bytes)) {
+        if let Some(old) = self.map.insert(id, (image, self.stamp, bytes, size)) {
             self.order.remove(&old.1);
             self.bytes -= old.2;
         }
@@ -336,7 +365,9 @@ impl GridModel {
         let mut thumbs = self.thumbs.borrow_mut();
         let cached = thumbs.get(item.id);
         let failed = cached.is_none() && thumbs.failed.contains(&item.id);
-        if cached.is_none() && !failed && thumbs.pending.insert(item.id) {
+        if thumbs.needs_request(item.id) {
+            let want = thumbs.want;
+            thumbs.pending.insert(item.id, want);
             (self.request)(item.id, &item.path);
         }
         TileData {
@@ -355,13 +386,21 @@ impl GridModel {
     pub fn on_thumbnail(&self, id: i64, image: Option<(Image, usize)>) {
         {
             let mut thumbs = self.thumbs.borrow_mut();
-            thumbs.pending.remove(&id);
+            // 0 = unknown (queue was cleared while the job ran): upgrade later.
+            let asked = thumbs.pending.remove(&id).unwrap_or(0);
             match &image {
-                Some((img, bytes)) => thumbs.insert(id, img.clone(), *bytes),
+                Some((img, bytes)) => thumbs.insert(id, img.clone(), *bytes, asked),
+                None if thumbs.peek(id).is_some() => {
+                    let tag = if asked == 0 { thumbs.want } else { asked };
+                    thumbs.retag(id, tag);
+                }
                 None => {
                     thumbs.failed.insert(id);
                 }
             }
+        }
+        if image.is_none() && self.thumbs.borrow().peek(id).is_some() {
+            return; // a failed upgrade keeps showing the old image
         }
         let (model, col, cloud) = {
             let st = self.st.borrow();
@@ -388,6 +427,34 @@ impl GridModel {
                 }
             }
             model.set_row_data(col, tile);
+        }
+    }
+
+    /// Ask for upgrades of the thumbnails in rows `first..=last` (already
+    /// instantiated rows are not rebuilt, so `make_tile` would not run again).
+    /// Bottom rows first, so the top row ends up served first (LIFO queue).
+    pub fn request_upgrades(&self, first: usize, last: usize) {
+        let todo: Vec<(i64, std::path::PathBuf)> = {
+            let st = self.st.borrow();
+            let thumbs = self.thumbs.borrow();
+            let mut v = Vec::new();
+            for row in (first..=last).rev() {
+                let Some(Row::Tiles { section, start, len }) = st.rows.get(row) else { continue };
+                let Some(base) = st.section_start.get(*section).map(|b| b + start) else { continue };
+                for f in base..(base + len).min(st.flat.len()) {
+                    if let Some(item) = st.items.get(st.flat[f]) {
+                        if thumbs.needs_request(item.id) {
+                            v.push((item.id, item.path.clone()));
+                        }
+                    }
+                }
+            }
+            v
+        };
+        for (id, path) in todo {
+            let want = self.thumbs.borrow().want;
+            self.thumbs.borrow_mut().pending.insert(id, want);
+            (self.request)(id, &path);
         }
     }
 
@@ -489,10 +556,10 @@ mod tests {
     #[test]
     fn lru_evicts_oldest() {
         let mut c = ThumbCache::new(2, usize::MAX);
-        c.insert(1, Image::default(), 10);
-        c.insert(2, Image::default(), 10);
+        c.insert(1, Image::default(), 10, 256);
+        c.insert(2, Image::default(), 10, 256);
         assert!(c.get(1).is_some()); // 1 is now newest
-        c.insert(3, Image::default(), 10);
+        c.insert(3, Image::default(), 10, 256);
         assert!(c.peek(2).is_none());
         assert!(c.peek(1).is_some());
         assert_eq!(c.len(), 2);
@@ -502,8 +569,102 @@ mod tests {
     fn lru_respects_bytes() {
         let mut c = ThumbCache::new(100, 25);
         for i in 0..5 {
-            c.insert(i, Image::default(), 10);
+            c.insert(i, Image::default(), 10, 256);
         }
         assert_eq!(c.len(), 2);
+    }
+
+    // --- upgrade logic, driven through GridModel with a fake backend ---
+
+    use std::path::PathBuf;
+
+    fn item(id: i64) -> MediaItem {
+        MediaItem {
+            id,
+            path: PathBuf::from(format!("C:/demo/{id}.jpg")),
+            kind: MediaKind::Photo,
+            size: 0,
+            modified: 0,
+            created: 0,
+            meta: Default::default(),
+        }
+    }
+
+    struct Fixture {
+        grid: GridModel,
+        thumbs: Rc<RefCell<ThumbCache>>,
+        requests: Rc<RefCell<Vec<i64>>>,
+    }
+
+    fn fixture() -> Fixture {
+        let thumbs = Rc::new(RefCell::new(ThumbCache::new(100, usize::MAX)));
+        thumbs.borrow_mut().want = 256;
+        let requests = Rc::new(RefCell::new(Vec::new()));
+        let r2 = requests.clone();
+        let grid = GridModel::new(thumbs.clone(), Box::new(move |id, _| r2.borrow_mut().push(id)));
+        Fixture { grid, thumbs, requests }
+    }
+
+    fn make(f: &Fixture, id: i64) -> TileData {
+        f.grid.make_tile(0, &item(id), false)
+    }
+
+    #[test]
+    fn upgrade_requested_once_and_image_kept() {
+        let f = fixture();
+        assert!(!make(&f, 1).has_thumb);
+        assert_eq!(f.requests.borrow().len(), 1);
+        f.grid.on_thumbnail(1, Some((Image::default(), 10)));
+        assert_eq!(f.thumbs.borrow().size_of(1), Some(256));
+        // Same size wanted: nothing.
+        assert!(make(&f, 1).has_thumb);
+        assert_eq!(f.requests.borrow().len(), 1);
+        // Bigger wanted: one upgrade request, image still shown, no repeats.
+        f.thumbs.borrow_mut().want = 512;
+        assert!(make(&f, 1).has_thumb);
+        assert!(make(&f, 1).has_thumb);
+        assert_eq!(f.requests.borrow().len(), 2);
+        assert_eq!(f.thumbs.borrow().pending.get(&1), Some(&512));
+        f.grid.on_thumbnail(1, Some((Image::default(), 20)));
+        assert_eq!(f.thumbs.borrow().size_of(1), Some(512));
+        make(&f, 1);
+        assert_eq!(f.requests.borrow().len(), 2);
+    }
+
+    #[test]
+    fn failed_upgrade_keeps_image_and_does_not_retry() {
+        let f = fixture();
+        make(&f, 7);
+        f.grid.on_thumbnail(7, Some((Image::default(), 10)));
+        f.thumbs.borrow_mut().want = 512;
+        make(&f, 7);
+        assert_eq!(f.requests.borrow().len(), 2);
+        f.grid.on_thumbnail(7, None);
+        assert!(f.thumbs.borrow().failed.is_empty());
+        let t = make(&f, 7);
+        assert!(t.has_thumb && !t.failed);
+        assert_eq!(f.requests.borrow().len(), 2);
+    }
+
+    #[test]
+    fn small_source_images_do_not_loop() {
+        // The image's pixel size is irrelevant; only the requested size counts.
+        let f = fixture();
+        for _ in 0..5 {
+            make(&f, 3);
+            if f.thumbs.borrow().pending.contains_key(&3) {
+                f.grid.on_thumbnail(3, Some((Image::default(), 4))); // tiny image
+            }
+        }
+        assert_eq!(f.requests.borrow().len(), 1);
+    }
+
+    #[test]
+    fn failure_without_image_marks_failed_once() {
+        let f = fixture();
+        make(&f, 9);
+        f.grid.on_thumbnail(9, None);
+        assert!(make(&f, 9).failed);
+        assert_eq!(f.requests.borrow().len(), 1);
     }
 }

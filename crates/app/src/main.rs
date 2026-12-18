@@ -123,9 +123,9 @@ fn main() -> anyhow::Result<()> {
             }
         }
 
-        // Explorer caches 256 px thumbnails; on high-DPI screens ask for more
-        // so cropped tiles stay sharp.
-        let thumb_size = if ui.window().scale_factor() > 1.25 { 384 } else { 256 };
+        // Square-cropped tiles need more than Explorer's 256 px on big tiles and
+        // high-DPI screens; the app adjusts this live as the tile size changes.
+        let thumb_size = util::thumb_px(ui.get_tile_size(), ui.window().scale_factor());
         let events: EventSink = Arc::new(|ev| app::post(move |app| app.on_library_event(ev)));
         let on_thumb: ThumbSink = Arc::new(|key, result| {
             let buffer = result.and_then(|rgba| util::to_pixel_buffer(&rgba)).map_err(|e| format!("{e:#}"));

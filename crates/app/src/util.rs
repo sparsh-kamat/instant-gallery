@@ -157,9 +157,33 @@ pub fn placeholder_color(id: i64, dark: bool) -> slint::Color {
     slint::Color::from_rgb_u8((r * 255.0) as u8, (g * 255.0) as u8, (b * 255.0) as u8)
 }
 
+/// Longest edge (pixels) to request for grid thumbnails, given the tile width
+/// in logical pixels and the window's scale factor. Tiles are square crops, so
+/// a 3:2 photo needs 1.5x the tile's pixel width on its long edge to fill it
+/// without upscaling. Rounded up to a multiple of 128 and kept in 256..=1024
+/// (256 is what Explorer caches anyway).
+pub fn thumb_px(tile_logical_px: f32, scale_factor: f32) -> u32 {
+    let tile = if tile_logical_px.is_finite() { tile_logical_px.max(0.0) } else { 0.0 };
+    let scale = if scale_factor.is_finite() { scale_factor.max(1.0) } else { 1.0 };
+    let needed = (tile * scale * 1.5).ceil() as u32;
+    (needed.div_ceil(128) * 128).clamp(256, 1024)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn thumb_px_rule() {
+        assert_eq!(thumb_px(96.0, 1.0), 256); // floor
+        assert_eq!(thumb_px(184.0, 1.0), 384); // 276 -> 384
+        assert_eq!(thumb_px(320.0, 1.0), 512); // 480 -> 512
+        assert_eq!(thumb_px(320.0, 1.5), 768); // 720 -> 768
+        assert_eq!(thumb_px(320.0, 2.0), 1024); // 960 -> 1024
+        assert_eq!(thumb_px(500.0, 2.0), 1024); // ceiling
+        assert_eq!(thumb_px(256.0, 1.0), 384); // exactly 384 stays
+        assert_eq!(thumb_px(f32::NAN, 0.0), 256);
+    }
 
     #[test]
     fn formats() {

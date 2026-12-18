@@ -140,6 +140,20 @@ impl Backend {
         }
     }
 
+    pub fn set_thumbnail_size(&self, size: u32) {
+        match self {
+            Backend::Real { thumbs, .. } => thumbs.set_size(size),
+            Backend::Mock { thumbs, .. } => thumbs.set_size(size),
+        }
+    }
+
+    pub fn thumbnail_size(&self) -> u32 {
+        match self {
+            Backend::Real { thumbs, .. } => thumbs.size(),
+            Backend::Mock { thumbs, .. } => thumbs.size(),
+        }
+    }
+
     pub fn clear_pending_thumbnails(&self) {
         match self {
             Backend::Real { thumbs, .. } => thumbs.clear_pending(),

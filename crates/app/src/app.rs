@@ -154,6 +154,7 @@ impl App {
             .unwrap_or(TILE_DEFAULT)
             .clamp(TILE_MIN, TILE_MAX);
         ui.set_tile_size(tile);
+        self.apply_thumb_size(tile, ui.window().scale_factor());
         ui.set_nav_collapsed(matches!(s.get(keys::NAV_COLLAPSED).map(String::as_str), Some("1") | Some("true")));
         // The grid may have been laid out before the app was installed.
         let columns = ui.get_columns().max(1) as usize;
@@ -483,7 +484,7 @@ impl App {
             ui.set_show_focus(false);
             ui.set_focused_flat(-1);
             self.backend.clear_pending_thumbnails();
-            self.thumbs.borrow_mut().pending.clear();
+            self.thumbs.borrow_mut().pending.clear(); // in-flight results still arrive
             self.regroup(false);
             self.refresh_folder_rows();
         }
@@ -516,7 +517,7 @@ impl App {
         self.sort.set(sort);
         self.backend.set_setting(keys::SORT, if sort == SortKey::Modified { "modified" } else { "taken" });
         self.backend.clear_pending_thumbnails();
-        self.thumbs.borrow_mut().pending.clear();
+        self.thumbs.borrow_mut().pending.clear(); // in-flight results still arrive
         self.regroup(false);
     }
 
@@ -525,10 +526,37 @@ impl App {
         self.backend.set_setting(keys::TILE_SIZE, &format!("{}", size.round()));
     }
 
+    /// Thumbnail size for the current tile width and screen. If it changed,
+    /// later requests use it; if it grew, the visible rows are upgraded.
+    fn apply_thumb_size(&self, tile_px: f32, scale: f32) {
+        let size = crate::util::thumb_px(tile_px, scale);
+        if size == self.thumbs.borrow().want && size == self.backend.thumbnail_size() {
+            return;
+        }
+        let grew = size > self.thumbs.borrow().want;
+        log::debug!("thumbnail size {} -> {size} (tile {tile_px}px, scale {scale})", self.backend.thumbnail_size());
+        self.backend.set_thumbnail_size(size);
+        self.thumbs.borrow_mut().want = size;
+        if !grew {
+            return;
+        }
+        // Queued jobs would run at the new size anyway, but the cache would
+        // not know it: drop them and re-evaluate what is on screen.
+        self.backend.clear_pending_thumbnails();
+        self.thumbs.borrow_mut().pending.clear();
+        let Some(ui) = self.ui.upgrade() else { return };
+        let first = self.top_row.get();
+        let last = self.grid.last_row_covering(first, ui.get_grid_view_height(), self.tile_px.get());
+        self.grid.request_upgrades(first, last + 1);
+    }
+
     pub fn columns_changed(&self, columns: i32, tile_px: f32) {
         let columns = columns.max(1) as usize;
         if tile_px.is_finite() && tile_px > 0.0 {
             self.tile_px.set(tile_px);
+            if let Some(ui) = self.ui.upgrade() {
+                self.apply_thumb_size(tile_px, ui.window().scale_factor());
+            }
         }
         if columns == self.columns.get() {
             return;

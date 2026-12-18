@@ -4,6 +4,7 @@
 
 use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex};
 use std::thread;
 use std::time::Duration;
@@ -239,6 +240,7 @@ struct Shared {
 /// gradient "photos" after a small artificial delay.
 pub struct MockThumbs {
     shared: Arc<Shared>,
+    size: Arc<AtomicU32>,
 }
 
 impl MockThumbs {
@@ -247,7 +249,9 @@ impl MockThumbs {
             q: Mutex::new(Queue { stack: Vec::new(), pending: HashSet::new(), stop: false }),
             cv: Condvar::new(),
         });
+        let size_cell = Arc::new(AtomicU32::new(size));
         for w in 0..3 {
+            let size_cell = size_cell.clone();
             let shared = shared.clone();
             let on_ready = on_ready.clone();
             let spawned = thread::Builder::new().name(format!("mock-thumb-{w}")).spawn(move || loop {
@@ -268,6 +272,7 @@ impl MockThumbs {
                 };
                 thread::sleep(Duration::from_millis(6 + mix64(key) % 28));
                 let id = key as i64;
+                let size = size_cell.load(Ordering::Relaxed);
                 let a = aspect(id);
                 let (w, h) = if a >= 1.0 { (size, (size as f32 / a) as u32) } else { ((size as f32 * a) as u32, size) };
                 let img = render_art(id, w.max(1), h.max(1));
@@ -280,7 +285,15 @@ impl MockThumbs {
                 log::error!("mock thumbnail worker: {e}");
             }
         }
-        MockThumbs { shared }
+        MockThumbs { shared, size: size_cell }
+    }
+
+    pub fn set_size(&self, size: u32) {
+        self.size.store(size, Ordering::Relaxed);
+    }
+
+    pub fn size(&self) -> u32 {
+        self.size.load(Ordering::Relaxed)
     }
 
     pub fn request(&self, key: u64) {
@@ -432,6 +445,22 @@ pub fn log_action(what: &str, path: &Path) -> Result<()> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn mock_set_size_affects_later_jobs() {
+        let (tx, rx) = std::sync::mpsc::channel::<u32>();
+        let tx = Mutex::new(tx);
+        let thumbs = MockThumbs::new(64, Arc::new(move |_, r| {
+            let r = r.unwrap();
+            tx.lock().unwrap().send(r.width.max(r.height)).unwrap();
+        }));
+        thumbs.request(1);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), 64);
+        thumbs.set_size(200);
+        assert_eq!(thumbs.size(), 200);
+        thumbs.request(2);
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), 200);
+    }
 
     #[test]
     fn mock_library_shape() {

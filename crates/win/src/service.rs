@@ -2,6 +2,7 @@
 
 use std::collections::HashSet;
 use std::path::PathBuf;
+use std::sync::atomic::{AtomicU32, Ordering};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard};
 use std::thread::JoinHandle;
 
@@ -22,6 +23,8 @@ struct Queue {
 struct Shared {
     queue: Mutex<Queue>,
     wake: Condvar,
+    /// Longest edge asked of the loader; read per job so it can change live.
+    size: AtomicU32,
 }
 
 impl Shared {
@@ -43,7 +46,7 @@ pub(crate) fn default_workers() -> usize {
 
 impl Pool {
     pub(crate) fn new(size: u32, workers: usize, loader: Arc<Loader>, on_ready: Arc<Callback>) -> Pool {
-        let shared = Arc::new(Shared { queue: Mutex::new(Queue::default()), wake: Condvar::new() });
+        let shared = Arc::new(Shared { queue: Mutex::new(Queue::default()), wake: Condvar::new(), size: AtomicU32::new(size) });
         let workers = (0..workers.max(1))
             .map(|i| {
                 let shared = shared.clone();
@@ -51,7 +54,7 @@ impl Pool {
                 let on_ready = on_ready.clone();
                 std::thread::Builder::new()
                     .name(format!("ig-thumb-{i}"))
-                    .spawn(move || worker(&shared, size, &*loader, &*on_ready))
+                    .spawn(move || worker(&shared, &*loader, &*on_ready))
                     .expect("spawning thumbnail worker")
             })
             .collect();
@@ -74,6 +77,15 @@ impl Pool {
         q.pending.clear();
     }
 
+    /// Applies to jobs that start after this call.
+    pub(crate) fn set_size(&self, size: u32) {
+        self.shared.size.store(size, Ordering::Relaxed);
+    }
+
+    pub(crate) fn size(&self) -> u32 {
+        self.shared.size.load(Ordering::Relaxed)
+    }
+
     pub(crate) fn queued(&self) -> usize {
         self.shared.lock().stack.len()
     }
@@ -94,7 +106,7 @@ impl Drop for Pool {
     }
 }
 
-fn worker(shared: &Shared, size: u32, loader: &Loader, on_ready: &Callback) {
+fn worker(shared: &Shared, loader: &Loader, on_ready: &Callback) {
     crate::com::ensure_com();
     loop {
         let (key, path) = {
@@ -110,6 +122,7 @@ fn worker(shared: &Shared, size: u32, loader: &Loader, on_ready: &Callback) {
                 q = shared.wake.wait(q).unwrap_or_else(|e| e.into_inner());
             }
         };
+        let size = shared.size.load(Ordering::Relaxed);
         let result = loader(&path, size);
         on_ready(key, result);
     }
@@ -173,6 +186,21 @@ mod tests {
         let got: Vec<u64> = (0..5).map(|_| rx.recv_timeout(Duration::from_secs(5)).unwrap()).collect();
         assert_eq!(got, vec![0, 13, 12, 11, 10]);
         assert!(rx.recv_timeout(Duration::from_millis(50)).is_err());
+    }
+
+    #[test]
+    fn set_size_affects_later_jobs() {
+        let (tx, rx) = mpsc::channel::<(u64, u32)>();
+        let tx = Mutex::new(tx);
+        let pool = Pool::new(64, 1, fake_loader(), Arc::new(move |k, r: Result<Rgba>| {
+            tx.lock().unwrap().send((k, r.unwrap().height)).unwrap();
+        }));
+        pool.request(1, "a".into());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), (1, 64));
+        pool.set_size(512);
+        assert_eq!(pool.size(), 512);
+        pool.request(2, "b".into());
+        assert_eq!(rx.recv_timeout(Duration::from_secs(5)).unwrap(), (2, 512));
     }
 
     #[test]

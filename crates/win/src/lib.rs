@@ -181,6 +181,16 @@ impl ThumbnailService {
         self.pool.clear_pending()
     }
 
+    /// Change the longest edge for thumbnails loaded from now on (already
+    /// running jobs finish at the old size).
+    pub fn set_size(&self, size: u32) {
+        self.pool.set_size(size)
+    }
+
+    pub fn size(&self) -> u32 {
+        self.pool.size()
+    }
+
     /// Number of requests waiting for a worker.
     pub fn queued(&self) -> usize {
         self.pool.queued()
