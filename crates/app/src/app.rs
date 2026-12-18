@@ -740,6 +740,8 @@ pub fn wire(ui: &AppWindow) {
     ui.on_viewer_play(|| with_app(|a| a.viewer_play()));
     ui.on_dismiss_error(|| with_app(|a| a.dismiss_error()));
 
+    crate::viewer::wire_zoom(ui);
+
     let video = ui.global::<Video>();
     video.on_toggle_play(|| with_app(|a| a.video_toggle()));
     video.on_replay(|| with_app(|a| a.video_replay()));

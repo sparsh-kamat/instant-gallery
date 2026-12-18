@@ -6,10 +6,10 @@ import { ConfirmDialog } from "components/dialogs.slint";
 import { TipBubble } from "components/tip.slint";
 import { Gallery, RowData, TileData } from "components/grid.slint";
 import { FirstScanState, EmptyState } from "components/states.slint";
-import { Viewer, Video } from "components/viewer.slint";
+import { Viewer, Video, Zoom } from "components/viewer.slint";
 import { SettingsPage } from "components/settings.slint";
 
-export { Theme, FolderEntry, RowData, TileData, Video }
+export { Theme, FolderEntry, RowData, TileData, Video, Zoom }
 
 export component AppWindow inherits Window {
     title: "Instant Gallery";
@@ -142,6 +142,9 @@ export component AppWindow inherits Window {
 
         key-pressed(e) => {
             if root.viewer-open {
+                if viewer.handle-key(e) {
+                    return accept;
+                }
                 // Esc leaves full screen first, then closes the viewer.
                 if e.text == Key.Escape && Video.fullscreen {
                     Video.toggle-fullscreen();
