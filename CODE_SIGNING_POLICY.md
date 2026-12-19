@@ -1,13 +1,13 @@
 # Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org).
+Release builds are **not code-signed yet**. This page describes how they are built today and the rules that will apply once a code signing certificate is in place.
 
-## What is signed
+## What will be signed
 
 - The portable `instant-gallery.exe` attached to each [GitHub release](https://github.com/sparsh-kamat/instant-gallery/releases), and the same exe inside the release zip.
 - The Microsoft Store version is signed by Microsoft when it is published, not with this certificate.
 
-Every signed file is built from this repository's source by the [Release workflow](.github/workflows/release.yml) on GitHub-hosted runners. Nothing built on a personal computer is signed. SignPath checks that each file it signs came from that workflow, and a maintainer approves every signing request by hand.
+Every signed file is built from this repository's source by the [Release workflow](.github/workflows/release.yml) on GitHub-hosted runners. Nothing built on a personal computer will be signed, and a maintainer will approve every signed release by hand. Until then, check downloads against the SHA256SUMS.txt file attached to each release.
 
 ## Team roles
 
@@ -16,7 +16,7 @@ Every signed file is built from this repository's source by the [Release workflo
 | Committers and reviewers | [sparsh-kamat](https://github.com/sparsh-kamat) |
 | Approvers | [sparsh-kamat](https://github.com/sparsh-kamat) |
 
-Changes from anyone else, including pull requests, are reviewed by a committer before they are merged. All team members use multi-factor authentication for GitHub and SignPath.
+Changes from anyone else, including pull requests, are reviewed by a committer before they are merged. All team members use multi-factor authentication for GitHub.
 
 ## Privacy
 

@@ -116,7 +116,7 @@ See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. To report a security 
 
 ## Code signing policy
 
-Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Who builds, reviews and approves signed releases is listed in the [code signing policy](CODE_SIGNING_POLICY.md).
+Release builds are not code-signed yet. How they are built, and who will approve signed releases, is described in the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 
