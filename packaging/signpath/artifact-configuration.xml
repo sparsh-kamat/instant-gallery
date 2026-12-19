@@ -1,0 +1,19 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+  SignPath artifact configuration for the portable exe.
+  Paste this into the SignPath project's artifact configuration. The Release
+  workflow uploads the exe on its own (archive: false) and passes the version
+  from the tag, so SignPath refuses to sign a file whose product name or
+  version does not match.
+-->
+<artifact-configuration xmlns="http://signpath.io/artifact-configuration/v1">
+  <parameters>
+    <parameter name="version" required="true" />
+  </parameters>
+  <pe-file path="instant-gallery.exe"
+           product-name="Instant Gallery"
+           product-version="${version}"
+           original-filename="instant-gallery.exe">
+    <authenticode-sign />
+  </pe-file>
+</artifact-configuration>

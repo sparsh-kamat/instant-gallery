@@ -7,6 +7,9 @@ on:
 
 permissions:
   contents: write
+  # Lets the SignPath action read this run's job details and download the
+  # unsigned exe artifact.
+  actions: read
 
 jobs:
   release:
@@ -21,6 +24,61 @@ jobs:
 
       - name: Build release binary
         run: cargo build --release -p instant-gallery --locked
+
+      # Code signing through SignPath Foundation (see CODE_SIGNING_POLICY.md).
+      # Off until the SIGNPATH_ORGANIZATION_ID repository variable and the
+      # SIGNPATH_API_TOKEN secret are set; releases are unsigned until then.
+      - name: Check code signing configuration
+        id: sign_cfg
+        shell: pwsh
+        env:
+          SIGNPATH_ORGANIZATION_ID: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          SIGNPATH_API_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+        run: |
+          if ([string]::IsNullOrWhiteSpace($env:SIGNPATH_ORGANIZATION_ID) -or [string]::IsNullOrWhiteSpace($env:SIGNPATH_API_TOKEN)) {
+            Write-Host "::notice::SignPath is not configured; the exe will not be signed."
+            "enabled=false" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          } else {
+            "enabled=true" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          }
+          "version=$('${{ github.ref_name }}'.TrimStart('v'))" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Upload the unsigned exe for signing
+        id: unsigned_exe
+        if: steps.sign_cfg.outputs.enabled == 'true'
+        uses: actions/upload-artifact@v7
+        with:
+          path: target/release/instant-gallery.exe
+          archive: false
+          if-no-files-found: error
+
+      # Waits for a maintainer to approve the request in SignPath.
+      - name: Sign the exe (SignPath)
+        if: steps.sign_cfg.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v3
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ vars.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: ${{ vars.SIGNPATH_PROJECT_SLUG || 'instant-gallery' }}
+          signing-policy-slug: ${{ vars.SIGNPATH_SIGNING_POLICY_SLUG || 'release-signing' }}
+          # Empty means the project's default artifact configuration.
+          artifact-configuration-slug: ${{ vars.SIGNPATH_ARTIFACT_CONFIGURATION_SLUG }}
+          github-artifact-id: ${{ steps.unsigned_exe.outputs.artifact-id }}
+          parameters: |
+            version: "${{ steps.sign_cfg.outputs.version }}"
+          wait-for-completion: true
+          wait-for-completion-timeout-in-seconds: 3600
+          skip-decompress: true
+          output-artifact-directory: signed
+
+      - name: Use the signed exe
+        if: steps.sign_cfg.outputs.enabled == 'true'
+        shell: pwsh
+        run: |
+          $sig = Get-AuthenticodeSignature signed/instant-gallery.exe
+          if ($sig.Status -ne 'Valid') { throw "Signed exe has signature status $($sig.Status): $($sig.StatusMessage)" }
+          Write-Host "Signed by: $($sig.SignerCertificate.Subject)"
+          Copy-Item signed/instant-gallery.exe target/release/instant-gallery.exe -Force
 
       - name: Check MSIX configuration
         id: msix_cfg
@@ -75,7 +133,9 @@ jobs:
 
       - name: Release notes from CHANGELOG.md
         shell: pwsh
-        run: ./scripts/release-notes.ps1 -Tag "${{ github.ref_name }}" -OutFile release-notes.md
+        run: |
+          $signed = '${{ steps.sign_cfg.outputs.enabled }}' -eq 'true'
+          ./scripts/release-notes.ps1 -Tag "${{ github.ref_name }}" -OutFile release-notes.md -Signed:$signed
 
       - name: Create GitHub Release
         uses: softprops/action-gh-release@v3

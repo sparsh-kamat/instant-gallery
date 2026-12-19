@@ -4,11 +4,13 @@
 
 .EXAMPLE
   ./scripts/release-notes.ps1 -Tag v0.2.1 -OutFile notes.md
+  ./scripts/release-notes.ps1 -Tag v0.2.2 -Signed   # the exe was signed through SignPath
 #>
 [CmdletBinding()]
 param(
     [Parameter(Mandatory)][string]$Tag,
-    [string]$OutFile = 'release-notes.md'
+    [string]$OutFile = 'release-notes.md',
+    [switch]$Signed
 )
 $ErrorActionPreference = 'Stop'
 $root = (Resolve-Path (Join-Path $PSScriptRoot '..')).Path
@@ -31,6 +33,12 @@ for ($i = $start; $i -lt $lines.Count; $i++) {
 $changes = ($section -join "`n").Trim()
 
 $exe = "InstantGallery-$Tag-windows-x64.exe"
+$policy = "[Code signing policy]($repo/blob/main/CODE_SIGNING_POLICY.md)"
+if ($Signed) {
+    $trust = "> [!NOTE]`n> The exe is signed (free code signing provided by SignPath.io, certificate by SignPath Foundation). For a new version Windows SmartScreen may still say it `"protected your PC`" until enough people have run it: choose **More info** and then **Run anyway**. $policy."
+} else {
+    $trust = "> [!NOTE]`n> This download is not code-signed, so Windows SmartScreen may say it `"protected your PC`". Choose **More info** and then **Run anyway**. Every build is made from this repository by GitHub Actions, and its checksum is listed in SHA256SUMS.txt. $policy."
+}
 $zip = "InstantGallery-$Tag-windows-x64.zip"
 $notes = @"
 ## What's new
@@ -47,10 +55,9 @@ $changes
 
 Requires Windows 10 version 2004 or later, or Windows 11 (64-bit).
 
-> [!NOTE]
-> The download is not code-signed yet, so Windows SmartScreen may say it "protected your PC". Choose **More info** and then **Run anyway**. Every build is made from this repository by GitHub Actions, and its checksum is listed in SHA256SUMS.txt.
+$trust
 
 See the [full changelog]($repo/blob/main/CHANGELOG.md) for earlier versions.
 "@
-[IO.File]::WriteAllText((Join-Path (Get-Location) $OutFile), $notes + "`n", (New-Object Text.UTF8Encoding $false))
+[IO.File]::WriteAllText([IO.Path]::GetFullPath($OutFile, (Get-Location).Path), $notes + "`n", (New-Object Text.UTF8Encoding $false))
 Write-Host "Wrote $OutFile for $Tag"

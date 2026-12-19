@@ -67,7 +67,15 @@ Instant Gallery has no account, makes no network requests, and sends no telemetr
 Requires Windows 10 or 11, x64.
 
 - HEVC (H.265) video needs Microsoft's HEVC Video Extension from the Microsoft Store. HEIC photos need the HEIF Image Extensions.
-- The executable is not code-signed, so SmartScreen may show a warning the first time. Choose "More info", then "Run anyway".
+- SmartScreen may show a warning the first time, until enough people have run a new version. Choose "More info", then "Run anyway". Every release exe is built from this repository by GitHub Actions; see the [code signing policy](CODE_SIGNING_POLICY.md).
+
+### Uninstall
+
+1. If you used Add to Open with, open Settings > Default app and press Remove from Open with.
+2. Delete `instant-gallery.exe`.
+3. To remove the index and settings too, delete the `%LOCALAPPDATA%\Instant Gallery` folder.
+
+The Microsoft Store version uninstalls like any other app: right-click it in Start and choose Uninstall.
 
 ## Build from source
 
@@ -105,6 +113,10 @@ cargo clippy --workspace --all-targets
 ```
 
 See [CONTRIBUTING.md](CONTRIBUTING.md) for the full guide. To report a security problem, see [SECURITY.md](SECURITY.md).
+
+## Code signing policy
+
+Free code signing provided by [SignPath.io](https://about.signpath.io), certificate by [SignPath Foundation](https://signpath.org). Who builds, reviews and approves signed releases is listed in the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ## License
 
