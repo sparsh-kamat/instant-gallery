@@ -14,7 +14,7 @@ use crate::scan::FileEntry;
 use crate::{MediaItem, MediaKind, Metadata};
 
 /// Current schema version, stored in `PRAGMA user_version`.
-const SCHEMA_VERSION: i32 = 1;
+const SCHEMA_VERSION: i32 = 2;
 
 const SELECT_ALL: &str = "SELECT id, path, kind, size, modified, created, taken, width, height, duration_ms FROM media";
 
@@ -246,7 +246,33 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
              COMMIT;",
         )?;
     }
-    // Future migrations: `if version < 2 { ... PRAGMA user_version = 2; }`
+    if version < 2 {
+        // Version 2: ids are never handed out again (AUTOINCREMENT). They key
+        // the app's thumbnail cache, so a reused id showed a removed file's
+        // picture on a new file. Rebuild the table, keeping every id.
+        conn.execute_batch(
+            "BEGIN;
+             CREATE TABLE media_v2 (
+                 id          INTEGER PRIMARY KEY AUTOINCREMENT,
+                 path        TEXT NOT NULL UNIQUE,
+                 kind        INTEGER NOT NULL,
+                 size        INTEGER NOT NULL,
+                 modified    INTEGER NOT NULL,
+                 created     INTEGER NOT NULL,
+                 taken       INTEGER,
+                 width       INTEGER,
+                 height      INTEGER,
+                 duration_ms INTEGER
+             );
+             INSERT INTO media_v2 (id, path, kind, size, modified, created, taken, width, height, duration_ms)
+                 SELECT id, path, kind, size, modified, created, taken, width, height, duration_ms FROM media;
+             DROP TABLE media;
+             ALTER TABLE media_v2 RENAME TO media;
+             PRAGMA user_version = 2;
+             COMMIT;",
+        )?;
+    }
+    // Future migrations: `if version < 3 { ... PRAGMA user_version = 3; }`
     Ok(())
 }
 
@@ -332,6 +358,61 @@ mod tests {
         assert_eq!(all.len(), 2);
         let a = all.iter().find(|i| i.path == Path::new("a.jpg")).unwrap();
         assert_eq!((a.size, a.modified, a.meta.taken), (2, 20, Some(5)));
+    }
+
+    /// Ids key the app's thumbnail cache: an id handed out again would show a
+    /// removed file's picture on a new file (a removed folder's photo
+    /// "coming back" until the app restarts).
+    #[test]
+    fn ids_of_removed_files_are_never_reused() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let mut ix = Index::open(&db).unwrap();
+        ix.upsert(&[(entry("keep.jpg", MediaKind::Photo, 1, 10), Metadata::default())]).unwrap();
+        let gone = ix.upsert(&[(entry(r"D:\Downloads\x.jpg", MediaKind::Photo, 1, 10), Metadata::default())]).unwrap();
+        ix.remove_paths(&[PathBuf::from(r"D:\Downloads\x.jpg")]).unwrap();
+        let new = ix.upsert(&[(entry("screenshot.png", MediaKind::Photo, 1, 10), Metadata::default())]).unwrap();
+        assert!(new[0].id > gone[0].id, "id {} handed out again", gone[0].id);
+        // Also after the newest row is removed and the file is reopened.
+        ix.remove_paths(&[PathBuf::from("screenshot.png")]).unwrap();
+        drop(ix);
+        let mut ix = Index::open(&db).unwrap();
+        let again = ix.upsert(&[(entry("later.png", MediaKind::Photo, 1, 10), Metadata::default())]).unwrap();
+        assert!(again[0].id > new[0].id, "id {} handed out again after reopening", new[0].id);
+    }
+
+    /// A version 1 database (ids could be reused) keeps its rows and ids and
+    /// stops reusing them once upgraded.
+    #[test]
+    fn upgrades_a_version_1_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE media (
+                     id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE, kind INTEGER NOT NULL,
+                     size INTEGER NOT NULL, modified INTEGER NOT NULL, created INTEGER NOT NULL,
+                     taken INTEGER, width INTEGER, height INTEGER, duration_ms INTEGER);
+                 CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL) WITHOUT ROWID;
+                 INSERT INTO media (id, path, kind, size, modified, created) VALUES (7, 'a.jpg', 0, 1, 10, 0);
+                 INSERT INTO media (id, path, kind, size, modified, created) VALUES (9, 'b.jpg', 0, 1, 10, 0);
+                 INSERT INTO settings VALUES ('roots', 'C:\\x');
+                 PRAGMA user_version = 1;",
+            )
+            .unwrap();
+        }
+        let mut ix = Index::open(&db).unwrap();
+        let mut ids: Vec<_> = ix.load_all().unwrap().iter().map(|i| (i.path.clone(), i.id)).collect();
+        ids.sort();
+        assert_eq!(ids, vec![(PathBuf::from("a.jpg"), 7), (PathBuf::from("b.jpg"), 9)]);
+        assert_eq!(ix.get_setting("roots").unwrap().as_deref(), Some(r"C:\x"));
+        ix.remove_paths(&[PathBuf::from("b.jpg")]).unwrap();
+        let new = ix.upsert(&[(entry("c.jpg", MediaKind::Photo, 1, 10), Metadata::default())]).unwrap();
+        assert!(new[0].id > 9, "got id {}", new[0].id);
+        // Still unique by path.
+        let same = ix.upsert(&[(entry("a.jpg", MediaKind::Photo, 2, 20), Metadata::default())]).unwrap();
+        assert_eq!(same[0].id, 7);
     }
 
     #[test]

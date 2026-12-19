@@ -11,6 +11,9 @@ All notable changes to this project are documented here. The format follows
 - Microsoft Store version: Instant Gallery is listed in Explorer's Open with menu and under Settings > Default apps for every photo and video format it supports.
 - Portable exe: Settings > Default app > Add to Open with registers Instant Gallery for the current user (nothing is written until you press it), with a button that opens Windows Settings > Default apps and one to remove it again.
 
+### Fixed
+- A photo from a removed folder could reappear in the gallery in place of a new file until the app was restarted. Files now never share an internal id, so a new file always shows its own thumbnail.
+
 ## [0.2.1] - 2026-12-19
 
 ### Fixed
