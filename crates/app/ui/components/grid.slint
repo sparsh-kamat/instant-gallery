@@ -336,7 +336,7 @@ export component Gallery inherits Rectangle {
         accessible-label: "Timeline";
 
         Rectangle {
-            background: scrubber.active ? Theme.flyout.with-alpha(0.95) : Theme.layer-solid.with-alpha(0.5);
+            background: scrubber.active ? Theme.flyout.with-alpha(0.95) : transparent;
             border-radius: 8px;
             border-width: 1px;
             border-color: scrubber.active ? Theme.flyout-stroke : transparent;
@@ -354,6 +354,8 @@ export component Gallery inherits Rectangle {
             horizontal-alignment: right;
             vertical-alignment: center;
             color: scrubber.active ? Theme.text-secondary : Theme.text-tertiary;
+            opacity: scrubber.active ? 1 : 0;
+            animate opacity { duration: 120ms; }
         }
 
         // Position marker: where the grid is now, or where the pointer is.
