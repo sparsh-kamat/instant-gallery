@@ -23,6 +23,7 @@ use gallery_core::{MediaKind, Metadata, MetadataProvider};
 mod com;
 mod openwith;
 mod player;
+mod power;
 mod props;
 mod service;
 mod shell;
@@ -113,6 +114,13 @@ pub fn default_media_folders() -> Vec<PathBuf> {
 /// Open with the default app (e.g. videos in Media Player).
 pub fn open_with_default(path: &Path) -> Result<()> {
     shell::open_with_default(path)
+}
+
+/// Keep the display (and so the PC) awake while `on`, for example during a
+/// slideshow; `false` gives the normal power rules back. The setting belongs
+/// to the calling thread, so call both from the same thread (the UI thread).
+pub fn keep_display_awake(on: bool) {
+    power::keep_display_awake(on)
 }
 
 /// Open File Explorer with the file selected.

@@ -231,7 +231,8 @@ impl App {
             Ok(player) => {
                 player.set_volume(self.video.volume.get());
                 player.set_muted(self.video.muted.get());
-                player.set_looping(self.video.looping.get());
+                // A slideshow moves on when a video ends, so it never loops.
+                player.set_looping(self.video.looping.get() && !self.slide_active());
                 player.set_rate(self.video.rate.get());
                 *self.video.session.borrow_mut() = Some(Session {
                     gen,
@@ -287,6 +288,7 @@ impl App {
     fn video_failed(&self, id: i64, msg: String) {
         log::warn!("video {id}: {msg}");
         self.stop_video();
+        self.slide_video_failed();
         let Some(ui) = self.ui.upgrade() else { return };
         ui.global::<Video>().set_error(msg.into());
         ui.set_viewer_loading(false);
@@ -324,6 +326,7 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let v = ui.global::<Video>();
         let mut advance = false;
+        let mut slide_ended = false;
         let failed = {
             let mut guard = self.video.session.borrow_mut();
             let Some(s) = guard.as_mut().filter(|s| s.gen == gen) else { return };
@@ -364,7 +367,11 @@ impl App {
                     }
                     v.set_playing(false);
                     v.set_ended(true);
-                    advance = self.video.shuffle.get() && !self.video.looping.get();
+                    if self.slide_active() {
+                        slide_ended = true;
+                    } else {
+                        advance = self.video.shuffle.get() && !self.video.looping.get();
+                    }
                     None
                 }
                 PlayerEvent::Position { position_ms } => {
@@ -384,6 +391,8 @@ impl App {
         };
         if let Some((id, msg)) = failed {
             self.video_failed(id, msg);
+        } else if slide_ended {
+            self.slide_video_ended();
         } else if advance {
             self.shuffle_next();
         }
@@ -444,6 +453,20 @@ impl App {
         if let (Some(()), Some(ui)) = (paused, self.ui.upgrade()) {
             ui.global::<Video>().set_playing(false);
         }
+    }
+
+    /// Play a paused video (the slideshow resuming); an ended one starts over.
+    pub fn video_resume(&self) {
+        let paused = self.with_session(|s| !s.playing).unwrap_or(false);
+        if paused {
+            self.video_toggle();
+        }
+    }
+
+    /// Give the player the repeat setting of the controls (after a slideshow).
+    pub fn video_apply_loop(&self) {
+        let looping = self.video.looping.get();
+        self.with_session(|s| s.player.set_looping(looping));
     }
 
     /// Replay from the start (the toggle restarts an ended video).

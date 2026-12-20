@@ -282,7 +282,27 @@ impl App {
         }
     }
 
+    /// Decode the item at `flat` ahead of time (the slideshow's next picture).
+    pub fn preload_flat(&self, flat: usize) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(it) = self.grid.item_at(flat) else { return };
+        let size = ui.window().size();
+        let job = {
+            let mut v = self.viewer.borrow_mut();
+            if v.full.contains_key(&it.id) || v.inflight.contains(&it.id) {
+                return;
+            }
+            v.inflight.insert(it.id);
+            DecodeJob { id: it.id, path: it.path.clone(), video: it.kind == MediaKind::Video, detail: false, width: size.width.max(640), height: size.height.max(480) }
+        };
+        self.decoder.submit_append(vec![job]);
+    }
+
     pub fn viewer_step(&self, delta: i32) {
+        if self.slide_active() {
+            self.slide_advance(delta.signum());
+            return;
+        }
         let (open, flat) = {
             let v = self.viewer.borrow();
             (v.open, v.flat)
@@ -321,6 +341,7 @@ impl App {
     }
 
     pub fn close_viewer(&self) {
+        self.slide_end();
         self.stop_video();
         self.set_fullscreen(false);
         let flat = {

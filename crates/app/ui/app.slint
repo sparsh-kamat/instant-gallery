@@ -1,15 +1,15 @@
 // Instant Gallery main window.
 import { ComboBox, Slider, Spinner, Palette } from "std-widgets.slint";
-import { Theme, Icon, IconButton } from "components/theme.slint";
+import { Theme, Icon, IconButton, ToolbarButton } from "components/theme.slint";
 import { NavPane, FolderEntry } from "components/nav.slint";
 import { ConfirmDialog } from "components/dialogs.slint";
 import { TipBubble } from "components/tip.slint";
 import { Gallery, RowData, ScrubTick, TileData } from "components/grid.slint";
 import { FirstScanState, EmptyState } from "components/states.slint";
-import { Viewer, Video, Zoom } from "components/viewer.slint";
+import { Viewer, Video, Zoom, Slide } from "components/viewer.slint";
 import { SettingsPage } from "components/settings.slint";
 
-export { Theme, FolderEntry, RowData, TileData, Video, Zoom }
+export { Theme, FolderEntry, RowData, TileData, Video, Zoom, Slide }
 
 export component AppWindow inherits Window {
     title: "Instant Gallery";
@@ -167,6 +167,28 @@ export component AppWindow inherits Window {
 
         key-pressed(e) => {
             if root.viewer-open {
+                if Slide.active {
+                    if e.text == Key.Escape {
+                        Slide.exit();
+                    } else if e.text == Key.Space {
+                        viewer.poke();
+                        Slide.toggle-pause();
+                    } else if e.text == Key.LeftArrow || e.text == Key.UpArrow || e.text == Key.PageUp {
+                        Slide.prev();
+                    } else if e.text == Key.RightArrow || e.text == Key.DownArrow || e.text == Key.PageDown {
+                        Slide.next();
+                    } else if (e.text == "s" || e.text == "S") && !e.modifiers.control {
+                        viewer.poke();
+                        Slide.toggle-shuffle();
+                    } else if (e.text == "m" || e.text == "M") && !e.modifiers.control {
+                        Video.toggle-mute();
+                    }
+                    return accept;
+                }
+                if e.text == Key.F5 {
+                    Slide.start(true);
+                    return accept;
+                }
                 if viewer.handle-key(e) {
                     return accept;
                 }
@@ -504,6 +526,26 @@ export component AppWindow inherits Window {
                                             root.zoom(1);
                                             keys.focus();
                                         }
+                                    }
+                                }
+                            }
+
+                            if root.library-state == 1 && !root.view-empty : VerticalLayout {
+                                alignment: center;
+                                if root.width >= 900px : ToolbarButton {
+                                    glyph: "\u{E768}";
+                                    text: "Slideshow";
+                                    clicked => {
+                                        Slide.start(false);
+                                        keys.focus();
+                                    }
+                                }
+                                if root.width < 900px : IconButton {
+                                    glyph: "\u{E768}";
+                                    label: "Slideshow";
+                                    clicked => {
+                                        Slide.start(false);
+                                        keys.focus();
                                     }
                                 }
                             }

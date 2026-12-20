@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Slideshow: a Slideshow button in the gallery header (starts from the first item of the view you are looking at) and in the viewer (starts from the photo on screen; also F5). It runs full screen on black, fades from one photo to the next, and plays videos to the end before moving on. Move the mouse for a small control bar: previous, pause, next, 3 / 5 / 10 / 20 seconds per photo, shuffle and exit. Space pauses, Left / Right step, Esc leaves. The screen stays on while it runs, and the interval and shuffle choice are remembered.
 - Timeline scrubber: on a long library, a strip of year labels appears along the right edge of the grid. Click or drag it to jump straight to a month (the month is shown next to the pointer while you drag); a marker shows where you are as you scroll. It works in every view that shows the timeline.
 - Favorites: a heart button in the viewer (or press H) marks a photo or video as a favorite. Favorites show a small heart on their tile, and the new Favorites item in the sidebar lists them in the same timeline. In the gallery, H also toggles the selected tile. Favorites are saved in the library index and survive rescans.
 - On this day: the new sidebar item shows photos and videos taken on today's date in earlier years, grouped by year ("2023 · 3 years ago"). When there are any, a slim banner at the top of All previews them; click it to open the view, or press × to hide it until tomorrow.

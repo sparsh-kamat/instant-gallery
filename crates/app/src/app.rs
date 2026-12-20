@@ -19,6 +19,7 @@ use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 use crate::backend::{keys, Backend, Platform, Startup};
 use crate::grid::{GridModel, Nav, ThumbCache};
 use crate::scrub::Scrub;
+use crate::slideshow::SlideCtl;
 use crate::video::VideoCtl;
 use crate::viewer::{DecodeWorker, ViewerState};
 use crate::{util, AppWindow, FolderEntry, ScrubTick, Video};
@@ -34,6 +35,9 @@ pub fn install(app: Rc<App>) {
 /// Drop the app (stops the library and worker threads).
 pub fn uninstall() {
     let app = APP.with(|a| a.borrow_mut().take());
+    if let Some(app) = &app {
+        app.slide_shutdown();
+    }
     drop(app);
 }
 
@@ -101,6 +105,7 @@ pub struct App {
     pub viewer: RefCell<ViewerState>,
     pub decoder: DecodeWorker,
     pub video: VideoCtl,
+    pub(crate) slide: SlideCtl,
     pub(crate) all_items: RefCell<Arc<Vec<MediaItem>>>,
     roots: RefCell<Vec<PathBuf>>,
     pub(crate) view: RefCell<View>,
@@ -163,6 +168,7 @@ impl App {
             thumbs,
             viewer: RefCell::new(ViewerState::default()),
             video: VideoCtl::default(),
+            slide: SlideCtl::default(),
             all_items: RefCell::new(Arc::new(Vec::new())),
             roots: RefCell::new(Vec::new()),
             view: RefCell::new(View::All),
@@ -210,6 +216,7 @@ impl App {
         self.columns.set(columns);
         self.grid.relayout(columns, &|s, c| self.backend.layout_rows(s, c));
         self.load_video_prefs(&startup.settings);
+        self.load_slide_prefs(&startup.settings);
         *self.otd_dismissed.borrow_mut() = s.get(keys::OTD_DISMISSED).cloned().unwrap_or_default();
         *self.roots.borrow_mut() = startup.roots;
         if let Some(v) = s.get(keys::FOLDERS_EXPANDED) {
@@ -1083,6 +1090,7 @@ pub fn wire(ui: &AppWindow) {
     ui.on_choose_default_apps(|| with_app(|a| a.choose_default_apps()));
 
     crate::viewer::wire_zoom(ui);
+    crate::slideshow::wire(ui);
 
     let video = ui.global::<Video>();
     video.on_toggle_play(|| with_app(|a| a.video_toggle()));

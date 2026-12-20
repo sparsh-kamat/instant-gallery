@@ -36,6 +36,9 @@ pub mod keys {
     pub const SHUFFLE: &str = "shuffle";
     /// The day (YYYY-MM-DD) the user hid the "On this day" banner.
     pub const OTD_DISMISSED: &str = "otd_dismissed";
+    /// Slideshow: seconds per photo, and whether the order is shuffled.
+    pub const SLIDE_INTERVAL: &str = "slideshow_interval";
+    pub const SLIDE_SHUFFLE: &str = "slideshow_shuffle";
 }
 
 /// What the app knows before the first event arrives.
@@ -66,7 +69,7 @@ impl Backend {
         match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
-                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED]
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED, keys::SLIDE_INTERVAL, keys::SLIDE_SHUFFLE]
                 {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {
@@ -210,6 +213,14 @@ impl Platform {
         match self {
             Platform::Real => gallery_win::shell_thumbnail(path, size),
             Platform::Mock => mock::decode(id, size, size),
+        }
+    }
+
+    /// Keep the screen on while a slideshow runs (UI thread only).
+    pub fn keep_awake(self, on: bool) {
+        match self {
+            Platform::Real => gallery_win::keep_display_awake(on),
+            Platform::Mock => log::debug!("mock: keep awake {on}"),
         }
     }
 

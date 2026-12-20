@@ -52,8 +52,14 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 | Viewer | Left / Right (also PgUp, PgDn) | Previous / next item |
 | Viewer | Home / End | First / last item |
 | Viewer | H | Add / remove favorite (the heart button does the same) |
+| Viewer | F5 | Start a slideshow from this item (the Slideshow button in the gallery header starts one from the first item of the view) |
 | Viewer | Delete | Move to Recycle Bin |
 | Viewer | Esc or Backspace | Close |
+| Slideshow | Space | Pause / resume |
+| Slideshow | Left / Right | Previous / next |
+| Slideshow | S | Shuffle on / off |
+| Slideshow | M | Mute videos |
+| Slideshow | Esc | Exit (back to the viewer, or the gallery if it started there) |
 | Video | Space, Enter or K | Play / pause |
 | Video | J / L | Back / forward 10 s |
 | Video | Shift+Left / Shift+Right | Back / forward 5 s |

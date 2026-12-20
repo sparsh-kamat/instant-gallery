@@ -8,7 +8,8 @@
 //! `IG_MICA=0` (solid background), `IG_DB=path\to\library.db`.
 //! Dev aids: `IG_START_PAGE=settings|photos|videos`, `IG_OPEN_VIDEO=1`
 //! (open the first video in the viewer), `IG_MOCK_VIDEO_ERROR=1`,
-//! `IG_TODAY=YYYY-MM-DD` (pretend it is that day, to try "On this day").
+//! `IG_TODAY=YYYY-MM-DD` (pretend it is that day, to try "On this day"),
+//! `IG_SLIDE_WINDOWED=1` (slideshow without full screen, for screenshots).
 //!
 //! `instant-gallery.exe <photo or video>` opens that file in the viewer, with
 //! the other files of its folder one arrow key away (File Explorer "Open with").
@@ -23,6 +24,7 @@ mod mock;
 mod mock_player;
 mod opened;
 mod scrub;
+mod slideshow;
 mod util;
 mod video;
 mod viewer;

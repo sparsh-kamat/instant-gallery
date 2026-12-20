@@ -58,6 +58,26 @@ export global Video {
     }
 }
 
+// Slideshow state and commands, shared with Rust (src/slideshow.rs).
+export global Slide {
+    in-out property <bool> active;
+    in-out property <bool> paused;
+    in-out property <bool> shuffle;
+    // Seconds a photo stays.
+    in-out property <int> interval-s: 5;
+    // Black over the picture while one item is swapped for the next.
+    in-out property <bool> veil;
+
+    // true: from the item in the viewer; false: from the first item of the gallery view.
+    callback start(bool);
+    callback exit;
+    callback toggle-pause;
+    callback prev;
+    callback next;
+    callback set-interval(int);
+    callback toggle-shuffle;
+}
+
 // Data the zoom needs from Rust (src/viewer.rs), plus the request for a
 // full-resolution decode once the picture is zoomed past what is loaded.
 export global Zoom {
@@ -411,6 +431,34 @@ component PillButton inherits Rectangle {
     }
 }
 
+// "5 s" choice in the slideshow bar.
+component IntervalChip inherits Rectangle {
+    in property <int> secs;
+    callback clicked;
+
+    width: 42px;
+    height: 32px;
+    border-radius: 4px;
+    background: ta.pressed ? #ffffff0f : ta.has-hover ? #ffffff1a : Slide.interval-s == root.secs ? #ffffff1f : transparent;
+    animate background { duration: 83ms; }
+    accessible-role: button;
+    accessible-label: root.secs + " seconds per photo";
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        text: root.secs + " s";
+        color: Slide.interval-s == root.secs ? Theme.accent : white;
+        font-size: 13px;
+        font-weight: Slide.interval-s == root.secs ? 600 : 400;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    ta := TouchArea {
+        clicked => { root.clicked(); }
+    }
+}
+
 export component Viewer inherits Rectangle {
     in property <bool> open;
     in property <image> image;
@@ -442,7 +490,7 @@ export component Viewer inherits Rectangle {
     // (mouse movement, keys).
     public function poke() {
         root.idle = false;
-        if root.is-video && Video.playing {
+        if (root.is-video && Video.playing) || Slide.active {
             idle-timer.start();
             idle-timer.restart();
         }
@@ -471,9 +519,9 @@ export component Viewer inherits Rectangle {
     property <bool> snap;
     // The photo area (the video fills the whole layer).
     property <length> aw: root.width;
-    property <length> ah: root.is-video ? root.height : max(1px, root.height - root.bar-height - 36px);
+    property <length> ah: root.is-video || Slide.active ? root.height : max(1px, root.height - root.bar-height - 36px);
     // Top of that area.
-    property <length> ay: root.is-video ? 0px : root.bar-height;
+    property <length> ay: root.is-video || Slide.active ? 0px : root.bar-height;
     property <float> dpi: max(0.5, Zoom.dpi);
     property <float> nw: Zoom.full-w > 0 ? Zoom.full-w : max(1, root.image.width);
     property <float> nh: Zoom.full-h > 0 ? Zoom.full-h : max(1, root.image.height);
@@ -484,7 +532,7 @@ export component Viewer inherits Rectangle {
     property <length> cx: root.tcx;
     property <length> cy: root.tcy;
     property <bool> zoomed: root.can-zoom && root.tz > root.fit-z * 1.003;
-    property <bool> can-zoom: root.open && root.image.width > 0 && (!root.is-video || root.video-ui);
+    property <bool> can-zoom: root.open && !Slide.active && root.image.width > 0 && (!root.is-video || root.video-ui);
     // How far the picture may be panned from the centre at scale `s`.
     pure function limit-x(s: float) -> length {
         max(0px, (root.nw * s / root.dpi * 1px - root.aw) / 2)
@@ -662,6 +710,19 @@ export component Viewer inherits Rectangle {
     // While a video plays and nobody touches anything, the chrome and the
     // cursor fade away. Never while paused or dragging.
     property <bool> chrome-hidden: root.video-ui && root.idle && Video.playing && !seek.dragging && !volume.dragging && !controls-ta.has-hover && !top-ta.has-hover && !root.speed-open;
+    // The slideshow bar shows while the mouse moves or rests on it.
+    property <bool> slide-chrome: Slide.active && (!root.idle || slide-ta.has-hover);
+    property <bool> slide-on: Slide.active;
+    changed slide-on => {
+        root.speed-open = false;
+        root.flash = false;
+        if Slide.active {
+            root.idle = true;
+        } else {
+            // Back in the viewer: show its toolbar and cursor again.
+            root.poke();
+        }
+    }
     property <bool> chrome-visible: hover-area.has-hover && !root.chrome-hidden;
     // The total is rounded (like the details line); the current time shows
     // whole elapsed seconds and meets the total in the last half second.
@@ -671,7 +732,10 @@ export component Viewer inherits Rectangle {
     property <string> volume-glyph: Video.muted || Video.volume <= 0.001 ? "\u{E74F}" : Video.volume < 0.34 ? "\u{E993}" : Video.volume < 0.67 ? "\u{E994}" : "\u{E995}";
 
     changed playing => {
-        root.poke();
+        // A slideshow keeps its controls away when the next video starts.
+        if !Slide.active {
+            root.poke();
+        }
     }
     changed width => {
         if root.is-video {
@@ -684,13 +748,13 @@ export component Viewer inherits Rectangle {
         }
     }
 
-    background: root.is-video ? #000000 : #0b0b0b;
+    background: root.is-video || Slide.active ? #000000 : #0b0b0b;
     opacity: root.open ? 1 : 0;
     visible: self.opacity > 0.01;
     animate opacity { duration: 160ms; easing: ease-out; }
 
     idle-timer := Timer {
-        interval: 2500ms;
+        interval: Slide.active ? 2000ms : 2500ms;
         running: false;
         triggered => {
             self.running = false;
@@ -710,7 +774,7 @@ export component Viewer inherits Rectangle {
     // Tracks the mouse (auto-hide, side arrows), swallows clicks and, for
     // videos, toggles playback (click) and full screen (double-click).
     hover-area := TouchArea {
-        mouse-cursor: root.chrome-hidden ? MouseCursor.none : root.zoomed ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
+        mouse-cursor: root.chrome-hidden || (Slide.active && !root.slide-chrome) ? MouseCursor.none : root.zoomed ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
         pointer-event(e) => {
             if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
                 root.panned = false;
@@ -738,13 +802,18 @@ export component Viewer inherits Rectangle {
             root.poke();
         }
         clicked => {
+            if Slide.active {
+                Slide.toggle-pause();
+            }
             // A drag that panned a zoomed video is not a click.
-            if root.video-ui && Video.active && !root.panned {
+            else if root.video-ui && Video.active && !root.panned {
                 root.toggle-play();
             }
         }
         double-clicked => {
-            if root.is-video {
+            if Slide.active {
+                // The two clicks already paused and resumed.
+            } else if root.is-video {
                 Video.toggle-fullscreen();
             } else if root.can-zoom {
                 root.toggle-zoom(self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
@@ -825,7 +894,7 @@ export component Viewer inherits Rectangle {
             }
 
             states [
-                busy when root.video-ui && root.open && !Video.ended && (!Video.started || Video.buffering): {
+                busy when root.video-ui && root.open && !Slide.active && !Video.ended && (!Video.started || Video.buffering): {
                     opacity: 1;
                     in {
                         animate opacity { delay: 250ms; duration: 200ms; }
@@ -835,6 +904,14 @@ export component Viewer inherits Rectangle {
                     }
                 }
             ]
+        }
+
+        // Black while the slideshow swaps one item for the next.
+        Rectangle {
+            background: #000000;
+            opacity: Slide.veil ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: 200ms; easing: ease-in-out; }
         }
 
         // Play / pause feedback.
@@ -866,7 +943,7 @@ export component Viewer inherits Rectangle {
         }
 
         // Ended: replay (the last frame stays on screen).
-        if root.video-ui && Video.ended : replay := VerticalLayout {
+        if root.video-ui && !Slide.active && Video.ended : replay := VerticalLayout {
             x: (parent.width - self.width) / 2;
             y: (parent.height - self.height) / 2;
             width: self.preferred-width;
@@ -1084,7 +1161,7 @@ export component Viewer inherits Rectangle {
             glyph: "\u{E76B}";
             available: root.has-prev;
             reveal: root.chrome-visible;
-            suppressed: root.chrome-hidden;
+            suppressed: root.chrome-hidden || Slide.active;
             clicked => { root.step(-1); }
         }
 
@@ -1094,7 +1171,7 @@ export component Viewer inherits Rectangle {
             glyph: "\u{E76C}";
             available: root.has-next;
             reveal: root.chrome-visible;
-            suppressed: root.chrome-hidden;
+            suppressed: root.chrome-hidden || Slide.active;
             clicked => { root.step(1); }
         }
 
@@ -1103,7 +1180,7 @@ export component Viewer inherits Rectangle {
             y: 0;
             height: root.bar-height;
             background: root.is-video ? transparent : #161616f2;
-            opacity: root.chrome-hidden ? 0 : 1;
+            opacity: root.chrome-hidden || Slide.active ? 0 : 1;
             visible: self.opacity > 0.01;
             animate opacity { duration: 220ms; easing: ease-out; }
 
@@ -1220,6 +1297,18 @@ export component Viewer inherits Rectangle {
                         }
                     }
 
+                    VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: "\u{E768}";
+                            label: "Slideshow (F5)";
+                            foreground: white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            clicked => { Slide.start(true); }
+                        }
+                    }
+
                     if root.can-favorite : VerticalLayout {
                         alignment: center;
                         // E00B = HeartFill, E006 = Heart (outline)
@@ -1288,7 +1377,7 @@ export component Viewer inherits Rectangle {
             color: #ffffff80;
             font-size: 12px;
             horizontal-alignment: center;
-            visible: !root.is-video;
+            visible: !root.is-video && !Slide.active;
         }
 
         // Transport controls along the bottom of the video.
@@ -1296,7 +1385,7 @@ export component Viewer inherits Rectangle {
             y: parent.height - self.height;
             height: 136px;
             opacity: root.chrome-hidden ? 0 : 1;
-            visible: root.video-ui && self.opacity > 0.01;
+            visible: root.video-ui && !Slide.active && self.opacity > 0.01;
             animate opacity { duration: 220ms; easing: ease-out; }
             background: @linear-gradient(180deg, #00000000 0%, #00000080 45%, #000000cc 100%);
 
@@ -1455,6 +1544,98 @@ export component Viewer inherits Rectangle {
                                     clicked => { Video.toggle-fullscreen(); }
                                 }
                             }
+                        }
+                    }
+                }
+            }
+        }
+
+        // Slideshow controls: appear while the mouse moves.
+        Rectangle {
+            width: min(parent.width - 32px, 560px);
+            height: 56px;
+            x: (parent.width - self.width) / 2;
+            y: parent.height - self.height - 28px;
+            border-radius: 28px;
+            background: #1c1c1cee;
+            border-width: 1px;
+            border-color: #ffffff22;
+            drop-shadow-blur: 24px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #000000aa;
+            opacity: root.slide-chrome ? 1 : 0;
+            visible: Slide.active && self.opacity > 0.01;
+            animate opacity { duration: 180ms; easing: ease-out; }
+            accessible-role: AccessibleRole.groupbox;
+            accessible-label: "Slideshow controls";
+
+            slide-ta := TouchArea {
+                HorizontalLayout {
+                    padding-left: 12px;
+                    padding-right: 12px;
+                    spacing: 2px;
+                    alignment: center;
+                    VerticalLayout {
+                        alignment: center;
+                        MediaButton {
+                            glyph: "\u{E76B}";
+                            label: "Previous (Left)";
+                            clicked => { Slide.prev(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        MediaButton {
+                            glyph: Slide.paused ? "\u{E768}" : "\u{E769}";
+                            glyph-size: 18px;
+                            label: Slide.paused ? "Resume (Space)" : "Pause (Space)";
+                            clicked => { Slide.toggle-pause(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        MediaButton {
+                            glyph: "\u{E76C}";
+                            label: "Next (Right)";
+                            clicked => { Slide.next(); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 12px;
+                    }
+
+                    for s in [3, 5, 10, 20] : VerticalLayout {
+                        alignment: center;
+                        IntervalChip {
+                            secs: s;
+                            clicked => { Slide.set-interval(s); }
+                        }
+                    }
+
+                    Rectangle {
+                        width: 12px;
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        MediaButton {
+                            glyph: "\u{E8B1}";
+                            label: Slide.shuffle ? "Shuffle: on (S)" : "Shuffle: off (S)";
+                            checked: Slide.shuffle;
+                            clicked => { Slide.toggle-shuffle(); }
+                        }
+                    }
+
+                    VerticalLayout {
+                        alignment: center;
+                        MediaButton {
+                            glyph: "\u{E711}";
+                            label: "Exit slideshow (Esc)";
+                            tip-align: 1;
+                            clicked => { Slide.exit(); }
                         }
                     }
                 }
