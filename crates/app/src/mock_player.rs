@@ -34,6 +34,7 @@ struct State {
     position_ms: u64,
     seek_to: Option<u64>,
     looping: bool,
+    rate: f32,
     volume: f32,
     muted: bool,
     max_w: u32,
@@ -77,6 +78,7 @@ impl MockPlayer {
                 position_ms: 0,
                 seek_to: None,
                 looping: false,
+                rate: 1.0,
                 volume: 1.0,
                 muted: false,
                 max_w: max_w.max(1),
@@ -144,6 +146,10 @@ impl MockPlayer {
 
     pub fn set_looping(&self, looping: bool) {
         self.shared.lock().looping = looping;
+    }
+
+    pub fn set_rate(&self, rate: f32) {
+        self.shared.lock().rate = if rate.is_finite() && rate > 0.0 { rate } else { 1.0 };
     }
 
     pub fn set_output_size(&self, max_w: u32, max_h: u32) {
@@ -231,7 +237,7 @@ fn run(
                 if st.position_ms >= duration {
                     st.position_ms = 0;
                 }
-                st.position_ms += now.duration_since(last_tick).as_millis() as u64;
+                st.position_ms += (now.duration_since(last_tick).as_millis() as f64 * st.rate as f64) as u64;
                 if st.position_ms >= duration {
                     if st.looping {
                         st.position_ms %= duration;

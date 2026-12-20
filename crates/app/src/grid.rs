@@ -253,6 +253,11 @@ impl GridModel {
         st.flat.get(flat).and_then(|&i| st.items.get(i)).cloned()
     }
 
+    pub fn is_video_at(&self, flat: usize) -> bool {
+        let st = self.st.borrow();
+        st.flat.get(flat).and_then(|&i| st.items.get(i)).is_some_and(|it| it.kind == MediaKind::Video)
+    }
+
     pub fn flat_of_id(&self, id: i64) -> Option<usize> {
         self.st.borrow().id_to_flat.get(&id).copied()
     }

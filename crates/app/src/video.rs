@@ -14,13 +14,42 @@ use slint::{ComponentHandle, Image, Timer, TimerMode};
 
 use crate::app::{post, with_app, App};
 use crate::backend::{keys, Player};
-use crate::{util, Video};
+use crate::{util, Video, Zoom};
 
 /// Scrubbing seeks at most this often (the final seek on release always goes out).
 const SEEK_INTERVAL: Duration = Duration::from_millis(100);
 const RESIZE_DEBOUNCE: Duration = Duration::from_millis(150);
 /// Position reports this soon after a seek may still describe the old position.
 const SEEK_SETTLE: Duration = Duration::from_millis(350);
+/// How long the on-screen hint ("Speed 1.5×") stays.
+const HINT_FOR: Duration = Duration::from_millis(1300);
+/// Playback speeds, slowest first.
+pub const RATES: [f32; 7] = [0.25, 0.5, 0.75, 1.0, 1.25, 1.5, 2.0];
+/// Longest side of the frames asked for while a video is zoomed in.
+const ZOOM_OUTPUT: u32 = 2560;
+
+/// The speed one step up (`dir > 0`) or down from `current`, stopping at the ends.
+pub fn step_rate(current: f32, dir: i32) -> f32 {
+    let i = RATES.iter().position(|r| (r - current).abs() < 0.001).unwrap_or(3) as i32;
+    RATES[(i + dir.signum()).clamp(0, RATES.len() as i32 - 1) as usize]
+}
+
+/// "1×", "1.5×", "0.25×".
+pub fn rate_label(rate: f32) -> String {
+    format!("{rate}\u{00D7}")
+}
+
+/// A random video among the `n` items other than `current`: `r` is a random
+/// number, `is_video(i)` tells which items are videos. `None` when there is no
+/// other video.
+pub fn pick_random_video(n: usize, current: usize, is_video: impl Fn(usize) -> bool, r: u64) -> Option<usize> {
+    let candidates = || (0..n).filter(|&i| i != current && is_video(i));
+    let count = candidates().count();
+    if count == 0 {
+        return None;
+    }
+    candidates().nth((r % count as u64) as usize)
+}
 
 struct Session {
     gen: u64,
@@ -36,6 +65,8 @@ struct Session {
     last_seek: Option<Instant>,
     pending_seek: Option<u64>,
     output: (u32, u32),
+    /// The video's own frame size, once loaded.
+    natural: (u32, u32),
 }
 
 impl Session {
@@ -55,6 +86,11 @@ pub struct VideoCtl {
     volume: Cell<f32>,
     muted: Cell<bool>,
     looping: Cell<bool>,
+    shuffle: Cell<bool>,
+    /// Playback speed; kept while moving between videos, not saved.
+    rate: Cell<f32>,
+    rng: Cell<u64>,
+    hint_timer: Timer,
     resize_timer: Timer,
     seek_timer: Timer,
     /// Dev aid (`IG_OPEN_VIDEO=1`): open the first video once items arrive.
@@ -69,6 +105,16 @@ impl Default for VideoCtl {
             volume: Cell::new(1.0),
             muted: Cell::new(false),
             looping: Cell::new(false),
+            shuffle: Cell::new(false),
+            rate: Cell::new(1.0),
+            rng: Cell::new(
+                std::time::SystemTime::now()
+                    .duration_since(std::time::UNIX_EPOCH)
+                    .map(|d| d.as_nanos() as u64)
+                    .unwrap_or(0x9E37_79B9_7F4A_7C15)
+                    | 1,
+            ),
+            hint_timer: Timer::default(),
             resize_timer: Timer::default(),
             seek_timer: Timer::default(),
             open_first_pending: Cell::new(false),
@@ -97,6 +143,7 @@ impl App {
         self.video.volume.set(volume);
         self.video.muted.set(flag(keys::MUTED));
         self.video.looping.set(flag(keys::LOOP));
+        self.video.shuffle.set(flag(keys::SHUFFLE));
         self.video.open_first_pending.set(std::env::var("IG_OPEN_VIDEO").is_ok_and(|v| v == "1"));
         self.sync_video_prefs();
     }
@@ -107,12 +154,38 @@ impl App {
         v.set_volume(self.video.volume.get());
         v.set_muted(self.video.muted.get());
         v.set_looping(self.video.looping.get());
+        v.set_shuffle(self.video.shuffle.get());
+        v.set_rate(self.video.rate.get());
+    }
+
+    fn next_random(&self) -> u64 {
+        // xorshift64*
+        let mut x = self.video.rng.get();
+        x ^= x >> 12;
+        x ^= x << 25;
+        x ^= x >> 27;
+        self.video.rng.set(x);
+        x.wrapping_mul(0x2545_F491_4F6C_DD1D)
+    }
+
+    /// Show `text` over the video for a moment.
+    pub fn show_hint(&self, text: &str) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        ui.global::<Video>().set_hint(text.into());
+        self.video.hint_timer.start(TimerMode::SingleShot, HINT_FOR, || {
+            with_app(|a| {
+                if let Some(ui) = a.ui.upgrade() {
+                    ui.global::<Video>().set_hint("".into());
+                }
+            })
+        });
     }
 
     fn persist_video_prefs(&self) {
         self.backend.set_setting(keys::VOLUME, &format!("{:.2}", self.video.volume.get()));
         self.backend.set_setting(keys::MUTED, if self.video.muted.get() { "1" } else { "0" });
         self.backend.set_setting(keys::LOOP, if self.video.looping.get() { "1" } else { "0" });
+        self.backend.set_setting(keys::SHUFFLE, if self.video.shuffle.get() { "1" } else { "0" });
     }
 
     /// The viewer covers the whole window: its size in physical pixels.
@@ -159,6 +232,7 @@ impl App {
                 player.set_volume(self.video.volume.get());
                 player.set_muted(self.video.muted.get());
                 player.set_looping(self.video.looping.get());
+                player.set_rate(self.video.rate.get());
                 *self.video.session.borrow_mut() = Some(Session {
                     gen,
                     id: item.id,
@@ -172,6 +246,7 @@ impl App {
                     last_seek: None,
                     pending_seek: None,
                     output,
+                    natural: (0, 0),
                 });
             }
             Err(e) => self.video_failed(item.id, format!("{e:#}")),
@@ -248,6 +323,7 @@ impl App {
     pub fn on_video_event(&self, gen: u64, ev: PlayerEvent) {
         let Some(ui) = self.ui.upgrade() else { return };
         let v = ui.global::<Video>();
+        let mut advance = false;
         let failed = {
             let mut guard = self.video.session.borrow_mut();
             let Some(s) = guard.as_mut().filter(|s| s.gen == gen) else { return };
@@ -257,6 +333,13 @@ impl App {
                     if duration_ms > 0 {
                         s.duration_ms = duration_ms;
                         v.set_duration_ms(ms_i32(duration_ms));
+                    }
+                    if width > 0 && height > 0 {
+                        // The zoom works in the video's own pixels.
+                        s.natural = (width, height);
+                        let z = ui.global::<Zoom>();
+                        z.set_full_w(width as i32);
+                        z.set_full_h(height as i32);
                     }
                     None
                 }
@@ -281,6 +364,7 @@ impl App {
                     }
                     v.set_playing(false);
                     v.set_ended(true);
+                    advance = self.video.shuffle.get() && !self.video.looping.get();
                     None
                 }
                 PlayerEvent::Position { position_ms } => {
@@ -300,7 +384,25 @@ impl App {
         };
         if let Some((id, msg)) = failed {
             self.video_failed(id, msg);
+        } else if advance {
+            self.shuffle_next();
         }
+    }
+
+    /// Zoomed in past the frame: ask the player for bigger frames (once).
+    pub fn video_need_detail(&self) {
+        self.with_session(|s| {
+            let (w, h) = s.natural;
+            if w == 0 || h == 0 {
+                return;
+            }
+            let k = (ZOOM_OUTPUT as f64 / w.max(h) as f64).min(1.0);
+            let target = (((w as f64 * k).round() as u32).max(16), ((h as f64 * k).round() as u32).max(16));
+            if target.0 > s.output.0 || target.1 > s.output.1 {
+                s.output = target;
+                s.player.set_output_size(target.0, target.1);
+            }
+        });
     }
 
     // -----------------------------------------------------------------------
@@ -470,6 +572,59 @@ impl App {
         self.persist_video_prefs();
     }
 
+    pub fn video_toggle_shuffle(&self) {
+        let on = !self.video.shuffle.get();
+        self.video.shuffle.set(on);
+        self.sync_video_prefs();
+        self.persist_video_prefs();
+        self.refresh_has_next();
+        self.show_hint(if on { "Shuffle: on" } else { "Shuffle: off" });
+    }
+
+    /// Repeat from the keyboard (`R`), with a hint.
+    pub fn video_toggle_loop_hint(&self) {
+        self.video_toggle_loop();
+        self.show_hint(if self.video.looping.get() { "Repeat: on" } else { "Repeat: off" });
+    }
+
+    /// Play a random other video of the list. False when there is none.
+    pub fn shuffle_next(&self) -> bool {
+        let current = self.viewer.borrow().flat;
+        let r = self.next_random();
+        let grid = &self.grid;
+        let target = pick_random_video(grid.len(), current, |i| grid.is_video_at(i), r);
+        match target {
+            Some(flat) => {
+                self.show_viewer_at(flat);
+                true
+            }
+            None => false,
+        }
+    }
+
+    pub fn shuffle_on(&self) -> bool {
+        self.video.shuffle.get()
+    }
+
+    fn apply_rate(&self, rate: f32) {
+        self.video.rate.set(rate);
+        self.with_session(|s| s.player.set_rate(rate));
+        self.sync_video_prefs();
+    }
+
+    /// Speed list.
+    pub fn video_set_rate(&self, rate: f32) {
+        let rate = RATES.iter().copied().find(|r| (r - rate).abs() < 0.001).unwrap_or(1.0);
+        self.apply_rate(rate);
+    }
+
+    /// `Shift+.` / `Shift+,`: one step faster / slower, with a hint.
+    pub fn video_rate_step(&self, dir: i32) {
+        let rate = step_rate(self.video.rate.get(), dir);
+        self.apply_rate(rate);
+        self.show_hint(&format!("Speed {}", rate_label(rate)));
+    }
+
     pub fn toggle_fullscreen(&self) {
         let Some(ui) = self.ui.upgrade() else { return };
         let on = !ui.global::<Video>().get_fullscreen();
@@ -513,5 +668,47 @@ impl App {
             self.video.open_first_pending.set(false);
             self.show_viewer_at(flat);
         }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn random_video_skips_current_and_photos() {
+        // 0 photo, 1 video, 2 photo, 3 video, 4 video
+        let kinds = [false, true, false, true, true];
+        for r in 0..50u64 {
+            let p = pick_random_video(5, 3, |i| kinds[i], r).unwrap();
+            assert!(p == 1 || p == 4, "picked {p}");
+        }
+        // Every candidate is reachable.
+        let seen: std::collections::HashSet<_> = (0..10u64).filter_map(|r| pick_random_video(5, 3, |i| kinds[i], r)).collect();
+        assert_eq!(seen.len(), 2);
+    }
+
+    #[test]
+    fn random_video_handles_none_and_one() {
+        assert_eq!(pick_random_video(0, 0, |_| true, 7), None);
+        assert_eq!(pick_random_video(1, 0, |_| true, 7), None);
+        // Only the current one is a video.
+        assert_eq!(pick_random_video(3, 1, |i| i == 1, 7), None);
+        // Photos only.
+        assert_eq!(pick_random_video(3, 0, |_| false, 7), None);
+        // Exactly one other video.
+        assert_eq!(pick_random_video(3, 0, |i| i == 2, 12345), Some(2));
+    }
+
+    #[test]
+    fn rate_steps_stop_at_the_ends() {
+        assert_eq!(step_rate(1.0, 1), 1.25);
+        assert_eq!(step_rate(1.0, -1), 0.75);
+        assert_eq!(step_rate(2.0, 1), 2.0);
+        assert_eq!(step_rate(0.25, -1), 0.25);
+        assert_eq!(step_rate(1.3, 1), 1.25); // unknown value counts as 1x
+        assert_eq!(rate_label(1.0), "1\u{00D7}");
+        assert_eq!(rate_label(1.5), "1.5\u{00D7}");
+        assert_eq!(rate_label(0.25), "0.25\u{00D7}");
     }
 }

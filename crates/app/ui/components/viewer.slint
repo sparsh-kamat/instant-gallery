@@ -20,6 +20,11 @@ export global Video {
     in-out property <float> volume: 1;
     in-out property <bool> muted;
     in-out property <bool> looping;
+    in-out property <bool> shuffle;
+    // Playback speed (1 = normal).
+    in-out property <float> rate: 1;
+    // A short message over the video (speed, repeat, shuffle).
+    in-out property <string> hint;
     in-out property <bool> fullscreen;
 
     callback toggle-play;
@@ -33,6 +38,12 @@ export global Video {
     callback volume-step(float);
     callback toggle-mute;
     callback toggle-loop;
+    // The same from the keyboard: also shows a hint.
+    callback toggle-loop-key;
+    callback toggle-shuffle;
+    callback set-rate(float);
+    // Keyboard: -1 slower, 1 faster (shows a hint).
+    callback rate-step(int);
     callback toggle-fullscreen;
     callback resized;
 
@@ -50,7 +61,7 @@ export global Video {
 // Data the zoom needs from Rust (src/viewer.rs), plus the request for a
 // full-resolution decode once the picture is zoomed past what is loaded.
 export global Zoom {
-    // True pixel size of the photo on screen (0 until known).
+    // True pixel size of the photo (or video) on screen (0 until known).
     in-out property <int> full-w;
     in-out property <int> full-h;
     // Physical pixels per logical pixel, so 100% means real pixels.
@@ -167,6 +178,53 @@ component MediaButton inherits Rectangle {
     if root.tip-ready && ta.has-hover && !ta.pressed : Tip {
         text: root.label;
         align: root.tip-align;
+        owner-width: root.width;
+    }
+
+    ta := TouchArea {
+        changed has-hover => {
+            if !self.has-hover {
+                root.tip-ready = false;
+            }
+        }
+        clicked => { root.clicked(); }
+    }
+}
+
+// Playback speed: shows the current rate ("1.5×"); the list is drawn by the viewer.
+component SpeedButton inherits Rectangle {
+    in property <bool> open;
+    callback clicked;
+
+    property <bool> tip-ready;
+
+    width: 56px;
+    height: 40px;
+    border-radius: 4px;
+    background: ta.pressed ? #ffffff0f : ta.has-hover || root.open ? #ffffff1a : transparent;
+    animate background { duration: 83ms; }
+    accessible-role: button;
+    accessible-label: "Playback speed " + Video.rate + "x";
+    accessible-action-default => { root.clicked(); }
+
+    Text {
+        text: Video.rate + "\u{00D7}";
+        color: Video.rate == 1 ? white : Theme.accent;
+        font-size: 14px;
+        font-weight: 600;
+        horizontal-alignment: center;
+        vertical-alignment: center;
+    }
+
+    Timer {
+        interval: 700ms;
+        running: ta.has-hover && !root.tip-ready && !root.open;
+        triggered => { root.tip-ready = true; }
+    }
+
+    if root.tip-ready && ta.has-hover && !ta.pressed && !root.open : Tip {
+        text: "Playback speed (Shift+< / Shift+>)";
+        align: 1;
         owner-width: root.width;
     }
 
@@ -411,6 +469,8 @@ export component Viewer inherits Rectangle {
     // The photo area (the video fills the whole layer).
     property <length> aw: root.width;
     property <length> ah: root.is-video ? root.height : max(1px, root.height - root.bar-height - 36px);
+    // Top of that area.
+    property <length> ay: root.is-video ? 0px : root.bar-height;
     property <float> dpi: max(0.5, Zoom.dpi);
     property <float> nw: Zoom.full-w > 0 ? Zoom.full-w : max(1, root.image.width);
     property <float> nh: Zoom.full-h > 0 ? Zoom.full-h : max(1, root.image.height);
@@ -420,8 +480,8 @@ export component Viewer inherits Rectangle {
     property <float> zs: root.tz;
     property <length> cx: root.tcx;
     property <length> cy: root.tcy;
-    property <bool> zoomed: !root.is-video && root.tz > root.fit-z * 1.003;
-    property <bool> can-zoom: !root.is-video && root.open && root.image.width > 0;
+    property <bool> zoomed: root.can-zoom && root.tz > root.fit-z * 1.003;
+    property <bool> can-zoom: root.open && root.image.width > 0 && (!root.is-video || root.video-ui);
     // How far the picture may be panned from the centre at scale `s`.
     pure function limit-x(s: float) -> length {
         max(0px, (root.nw * s / root.dpi * 1px - root.aw) / 2)
@@ -530,7 +590,8 @@ export component Viewer inherits Rectangle {
             root.zoom-out();
             return true;
         }
-        if e.text == "0" {
+        // For a video, 0 jumps to the start unless it is zoomed in.
+        if e.text == "0" && (!root.is-video || root.zoomed) {
             root.go-fit();
             return true;
         }
@@ -568,6 +629,7 @@ export component Viewer inherits Rectangle {
     }
     // Wheel notches pile up here; touchpads send many small deltas.
     property <float> wheel-acc;
+    property <bool> panned;
     property <length> drag-x0;
     property <length> drag-y0;
 
@@ -592,9 +654,11 @@ export component Viewer inherits Rectangle {
     property <string> flash-glyph: "\u{E768}";
     property <bool> playing: Video.playing;
     property <bool> video-ui: root.is-video && Video.error == "";
+    // The speed list is open.
+    property <bool> speed-open;
     // While a video plays and nobody touches anything, the chrome and the
     // cursor fade away. Never while paused or dragging.
-    property <bool> chrome-hidden: root.video-ui && root.idle && Video.playing && !seek.dragging && !volume.dragging && !controls-ta.has-hover && !top-ta.has-hover;
+    property <bool> chrome-hidden: root.video-ui && root.idle && Video.playing && !seek.dragging && !volume.dragging && !controls-ta.has-hover && !top-ta.has-hover && !root.speed-open;
     property <bool> chrome-visible: hover-area.has-hover && !root.chrome-hidden;
     // The total is rounded (like the details line); the current time shows
     // whole elapsed seconds and meets the total in the last half second.
@@ -645,10 +709,13 @@ export component Viewer inherits Rectangle {
     hover-area := TouchArea {
         mouse-cursor: root.chrome-hidden ? MouseCursor.none : root.zoomed ? (self.pressed ? MouseCursor.grabbing : MouseCursor.grab) : MouseCursor.default;
         pointer-event(e) => {
-            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down && root.zoomed {
-                root.clamp-pan();
-                root.drag-x0 = root.tcx;
-                root.drag-y0 = root.tcy;
+            if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                root.panned = false;
+                if root.zoomed {
+                    root.clamp-pan();
+                    root.drag-x0 = root.tcx;
+                    root.drag-y0 = root.tcy;
+                }
             }
         }
         moved => {
@@ -656,6 +723,9 @@ export component Viewer inherits Rectangle {
                 root.tcx = root.drag-x0 + (self.mouse-x - self.pressed-x);
                 root.tcy = root.drag-y0 + (self.mouse-y - self.pressed-y);
                 root.clamp-pan();
+                if abs(self.mouse-x - self.pressed-x) > 4px || abs(self.mouse-y - self.pressed-y) > 4px {
+                    root.panned = true;
+                }
             }
         }
         changed mouse-x => {
@@ -665,7 +735,8 @@ export component Viewer inherits Rectangle {
             root.poke();
         }
         clicked => {
-            if root.video-ui && Video.active {
+            // A drag that panned a zoomed video is not a click.
+            if root.video-ui && Video.active && !root.panned {
                 root.toggle-play();
             }
         }
@@ -673,11 +744,11 @@ export component Viewer inherits Rectangle {
             if root.is-video {
                 Video.toggle-fullscreen();
             } else if root.can-zoom {
-                root.toggle-zoom(self.mouse-x - root.aw / 2, self.mouse-y - root.bar-height - root.ah / 2);
+                root.toggle-zoom(self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
             }
         }
         scroll-event(e) => {
-            if root.is-video || !root.can-zoom {
+            if !root.can-zoom {
                 if e.delta-y > 0 {
                     root.step(-1);
                 } else if e.delta-y < 0 {
@@ -691,10 +762,10 @@ export component Viewer inherits Rectangle {
                 root.wheel-acc += e.delta-y / 1px;
                 if root.wheel-acc >= 60 {
                     root.wheel-acc = 0;
-                    root.zoom-step(1, self.mouse-x - root.aw / 2, self.mouse-y - root.bar-height - root.ah / 2);
+                    root.zoom-step(1, self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
                 } else if root.wheel-acc <= -60 {
                     root.wheel-acc = 0;
-                    root.zoom-step(-1, self.mouse-x - root.aw / 2, self.mouse-y - root.bar-height - root.ah / 2);
+                    root.zoom-step(-1, self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
                 }
             } else if root.zoomed {
                 if e.modifiers.shift {
@@ -713,7 +784,7 @@ export component Viewer inherits Rectangle {
         // The picture, or the current video frame (letterboxed on black).
         Rectangle {
             x: 0;
-            y: root.is-video ? 0 : root.bar-height;
+            y: root.ay;
             width: root.aw;
             height: root.ah;
             clip: true;
@@ -721,14 +792,14 @@ export component Viewer inherits Rectangle {
             Image {
                 property <length> shown-w: root.nw * root.zs / root.dpi * 1px;
                 property <length> shown-h: root.nh * root.zs / root.dpi * 1px;
-                x: root.is-video ? 0 : (root.aw - self.shown-w) / 2 + clamp(root.cx, -root.limit-x(root.zs), root.limit-x(root.zs));
-                y: root.is-video ? 0 : (root.ah - self.shown-h) / 2 + clamp(root.cy, -root.limit-y(root.zs), root.limit-y(root.zs));
-                width: root.is-video ? root.aw : self.shown-w;
-                height: root.is-video ? root.ah : self.shown-h;
+                x: (root.aw - self.shown-w) / 2 + clamp(root.cx, -root.limit-x(root.zs), root.limit-x(root.zs));
+                y: (root.ah - self.shown-h) / 2 + clamp(root.cy, -root.limit-y(root.zs), root.limit-y(root.zs));
+                width: self.shown-w;
+                height: self.shown-h;
                 source: root.image;
                 image-fit: contain;
                 // Past 300% single pixels show as crisp squares.
-                image-rendering: !root.is-video && root.zs > 3 && root.image.width >= root.nw * 0.99 ? ImageRendering.pixelated : ImageRendering.smooth;
+                image-rendering: root.zs > 3 && root.image.width >= root.nw * 0.99 ? ImageRendering.pixelated : ImageRendering.smooth;
                 accessible-role: AccessibleRole.image;
                 accessible-label: root.title;
             }
@@ -920,7 +991,9 @@ export component Viewer inherits Rectangle {
             width: root.nav-w;
             height: root.nav-h;
             x: root.aw - self.width - 16px;
-            y: root.bar-height + root.ah - self.height - 16px;
+            // Over a video it sits above the control bar.
+            y: root.ay + root.ah - self.height - (root.is-video && !root.chrome-hidden ? 144px : 16px);
+            animate y { duration: 150ms; easing: ease-out; }
             border-radius: 8px;
             background: #000000;
             border-width: 1px;
@@ -929,7 +1002,7 @@ export component Viewer inherits Rectangle {
             drop-shadow-offset-y: 4px;
             drop-shadow-color: #00000099;
             clip: true;
-            opacity: root.zoomed && root.open && !root.is-video ? 1 : 0;
+            opacity: root.zoomed && root.open ? 1 : 0;
             visible: self.opacity > 0.01;
             animate opacity { duration: 150ms; easing: ease-out; }
             accessible-role: AccessibleRole.image;
@@ -1321,9 +1394,27 @@ export component Viewer inherits Rectangle {
                             spacing: 4px;
                             VerticalLayout {
                                 alignment: center;
+                                SpeedButton {
+                                    open: root.speed-open;
+                                    clicked => { root.speed-open = !root.speed-open; }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                MediaButton {
+                                    glyph: "\u{E8B1}";
+                                    label: Video.shuffle ? "Shuffle: on (S)" : "Shuffle: off (S)";
+                                    checked: Video.shuffle;
+                                    clicked => { Video.toggle-shuffle(); }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
                                 MediaButton {
                                     glyph: "\u{E8EE}";
-                                    label: Video.looping ? "Repeat: on" : "Repeat: off";
+                                    label: Video.looping ? "Repeat: on (R)" : "Repeat: off (R)";
                                     checked: Video.looping;
                                     clicked => { Video.toggle-loop(); }
                                 }
@@ -1351,6 +1442,82 @@ export component Viewer inherits Rectangle {
                         }
                     }
                 }
+            }
+        }
+
+        // Speed list: click outside closes it.
+        if root.speed-open && root.video-ui : TouchArea {
+            width: parent.width;
+            height: parent.height;
+            clicked => { root.speed-open = false; }
+        }
+
+        if root.speed-open && root.video-ui : Rectangle {
+            width: 132px;
+            height: 7 * 34px + 12px;
+            x: parent.width - 20px - 252px;
+            y: parent.height - 64px - self.height;
+            border-radius: 8px;
+            background: #2b2b2bf7;
+            border-width: 1px;
+            border-color: #ffffff1f;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000099;
+            accessible-role: AccessibleRole.list;
+            accessible-label: "Playback speed";
+
+            VerticalLayout {
+                padding: 6px;
+                // Fastest on top, like the list reads upwards from the button.
+                for r in [2, 1.5, 1.25, 1, 0.75, 0.5, 0.25] : Rectangle {
+                    height: 34px;
+                    border-radius: 4px;
+                    background: item-ta.pressed ? #ffffff14 : item-ta.has-hover ? #ffffff24 : Video.rate == r ? #ffffff14 : transparent;
+                    accessible-role: button;
+                    accessible-label: (r == 1 ? "Normal " : "") + r + "x";
+                    accessible-action-default => { Video.set-rate(r); root.speed-open = false; }
+                    Text {
+                        x: 12px;
+                        text: r == 1 ? "1\u{00D7}  Normal" : r + "\u{00D7}";
+                        color: Video.rate == r ? Theme.accent : white;
+                        font-size: 14px;
+                        vertical-alignment: center;
+                    }
+
+                    item-ta := TouchArea {
+                        mouse-cursor: pointer;
+                        clicked => {
+                            Video.set-rate(r);
+                            root.speed-open = false;
+                        }
+                    }
+                }
+            }
+        }
+
+        // Short message: speed, repeat, shuffle.
+        Rectangle {
+            x: (parent.width - self.width) / 2;
+            y: 72px;
+            width: hint-text.preferred-width + 32px;
+            height: 36px;
+            border-radius: 18px;
+            background: #000000b3;
+            border-width: 1px;
+            border-color: #ffffff26;
+            opacity: Video.hint != "" && root.video-ui ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: 160ms; easing: ease-out; }
+            accessible-role: AccessibleRole.text;
+            accessible-label: Video.hint;
+            hint-text := Text {
+                text: Video.hint;
+                color: white;
+                font-size: 14px;
+                font-weight: 600;
+                horizontal-alignment: center;
+                vertical-alignment: center;
             }
         }
 

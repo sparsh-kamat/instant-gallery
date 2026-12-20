@@ -7,6 +7,10 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Video playback speed: 0.25×, 0.5×, 0.75×, 1×, 1.25×, 1.5× and 2×, from a speed button in the video controls or with Shift+> / Shift+<. The speed stays while you move between videos and returns to 1× when the app restarts.
+- Shuffle for videos: a Shuffle button (or S) in the video controls. When on, the next video is a random other video, both when a video ends and when you press Next. The setting is remembered.
+- Repeat can also be switched with R.
+- Zoom and pan videos the same way as photos: the zoom buttons, + / - / 0, Ctrl+wheel, drag to pan, and the zoom navigator in the corner.
 - Zoom navigator: when a photo is zoomed in, a small map of the whole photo appears in the bottom-right corner with the visible part outlined. Click or drag in it to move around.
 - Open a photo or video from File Explorer straight in the viewer, and step through the other photos and videos in the same folder with the arrow keys. Esc shows that folder's grid; choosing a sidebar item goes back to your library. Opening a file does not rescan the whole library.
 - Microsoft Store version: Instant Gallery is listed in Explorer's Open with menu and under Settings > Default apps for every photo and video format it supports.

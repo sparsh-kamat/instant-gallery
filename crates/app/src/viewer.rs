@@ -196,7 +196,7 @@ impl App {
         ui.set_viewer_is_video(video);
         ui.set_viewer_duration(item.meta.duration_ms.map(util::duration).unwrap_or_default().into());
         ui.set_viewer_has_prev(flat > 0);
-        ui.set_viewer_has_next(flat + 1 < n);
+        ui.set_viewer_has_next(flat + 1 < n || (video && self.shuffle_on()));
         ui.set_viewer_error("".into());
         ui.set_focused_flat(flat as i32);
 
@@ -218,6 +218,7 @@ impl App {
             // Zoom starts at fit for every new item.
             let z = ui.global::<Zoom>();
             let (fw, fh) = item.meta.width.zip(item.meta.height).unwrap_or((0, 0));
+            // A video reports its own size once it is loaded.
             z.set_full_w(if video { 0 } else { fw as i32 });
             z.set_full_h(if video { 0 } else { fh as i32 });
             z.set_dpi(ui.window().scale_factor());
@@ -287,10 +288,26 @@ impl App {
         if !open {
             return;
         }
+        // Shuffle: Next on a video goes to a random other video.
+        if delta > 0 && self.shuffle_on() && self.grid.is_video_at(flat) {
+            self.shuffle_next();
+            return;
+        }
         let n = self.grid.len();
         let target = (flat as i64 + delta as i64).clamp(0, n.saturating_sub(1) as i64) as usize;
         if target != flat {
             self.show_viewer_at(target);
+        }
+    }
+
+    /// Show or hide the Next arrow after shuffle was switched.
+    pub fn refresh_has_next(&self) {
+        let (open, flat) = {
+            let v = self.viewer.borrow();
+            (v.open, v.flat)
+        };
+        if let (true, Some(ui)) = (open, self.ui.upgrade()) {
+            ui.set_viewer_has_next(flat + 1 < self.grid.len() || (self.grid.is_video_at(flat) && self.shuffle_on()));
         }
     }
 
@@ -372,6 +389,7 @@ impl App {
     pub fn viewer_need_detail(&self) {
         let Some(item) = self.current_item() else { return };
         if item.kind == MediaKind::Video {
+            self.video_need_detail();
             return;
         }
         let (fw, fh) = {

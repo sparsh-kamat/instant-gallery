@@ -33,6 +33,7 @@ pub mod keys {
     pub const VOLUME: &str = "volume";
     pub const MUTED: &str = "muted";
     pub const LOOP: &str = "loop";
+    pub const SHUFFLE: &str = "shuffle";
 }
 
 /// What the app knows before the first event arrives.
@@ -63,7 +64,7 @@ impl Backend {
         match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
-                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP]
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE]
                 {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {
@@ -356,6 +357,10 @@ impl Player {
 
     pub fn set_looping(&self, looping: bool) {
         dispatch!(self, p => p.set_looping(looping))
+    }
+
+    pub fn set_rate(&self, rate: f32) {
+        dispatch!(self, p => p.set_rate(rate))
     }
 
     pub fn set_output_size(&self, max_w: u32, max_h: u32) {

@@ -159,6 +159,11 @@ impl VideoPlayer {
         self.send(Msg::Looping(looping))
     }
 
+    /// Playback speed (1.0 = normal). A rate the engine rejects falls back to 1.0.
+    pub fn set_rate(&self, rate: f32) {
+        self.send(Msg::Rate(rate))
+    }
+
     /// The viewer was resized: scale future frames to fit the new size.
     /// While paused, the current frame is delivered again at the new size.
     pub fn set_output_size(&self, max_w: u32, max_h: u32) {
@@ -229,6 +234,7 @@ enum Msg {
     Volume(f32),
     Muted(bool),
     Looping(bool),
+    Rate(f32),
     Output(u32, u32),
     Shutdown,
     /// `IMFMediaEngineNotify::EventNotify`, forwarded from a Media Foundation thread.
@@ -591,6 +597,17 @@ impl Player {
                 Msg::Volume(v) => e.SetVolume(if v.is_finite() { v.clamp(0.0, 1.0) as f64 } else { 1.0 }),
                 Msg::Muted(m) => e.SetMuted(m),
                 Msg::Looping(l) => e.SetLoop(l),
+                Msg::Rate(rate) => {
+                    let rate = if rate.is_finite() && rate > 0.0 { rate as f64 } else { 1.0 };
+                    let set = |r: f64| e.SetDefaultPlaybackRate(r).and_then(|_| e.SetPlaybackRate(r));
+                    match set(rate) {
+                        Ok(()) => Ok(()),
+                        Err(err) => {
+                            log::debug!("player: rate {rate} rejected ({err}); back to 1x");
+                            set(1.0)
+                        }
+                    }
+                }
                 Msg::Output(w, h) => {
                     if (w, h) != (self.max_w, self.max_h) {
                         self.max_w = w;

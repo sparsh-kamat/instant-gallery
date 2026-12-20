@@ -25,7 +25,7 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 - **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
 - **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.
 - **Viewer.** Full-window viewer with keyboard navigation, zoom up to 800% at full resolution, drag to pan with a zoom navigator in the corner, open file location, and delete to the Recycle Bin.
-- **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, loop, full screen, and controls that hide automatically. Plays what Windows can play.
+- **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, playback speed, loop, shuffle, zoom and pan, full screen, and controls that hide automatically. Plays what Windows can play.
 - **Looks like Windows 11.** Mica backdrop, dark and light themes.
 - **Instant start.** A SQLite index means the gallery opens immediately on later launches; a background rescan picks up changes.
 
@@ -54,6 +54,10 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 | Video | Shift+Left / Shift+Right | Back / forward 5 s |
 | Video | Up / Down | Volume up / down |
 | Video | M | Mute |
+| Video | Shift+> / Shift+< | Faster / slower playback (0.25x to 2x) |
+| Video | R | Repeat on / off |
+| Video | S | Shuffle on / off (Next and the end of a video pick a random other video) |
+| Video | + / - / 0 | Zoom in / out / back to fit (0 jumps to the start when not zoomed); arrows pan while zoomed |
 | Video | F | Full screen (Esc leaves it) |
 | Video | 0-9 | Jump to 0%-90% |
 

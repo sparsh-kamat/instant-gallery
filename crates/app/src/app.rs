@@ -837,6 +837,10 @@ pub fn wire(ui: &AppWindow) {
     video.on_volume_step(|d| with_app(|a| a.video_volume_step(d)));
     video.on_toggle_mute(|| with_app(|a| a.video_toggle_mute()));
     video.on_toggle_loop(|| with_app(|a| a.video_toggle_loop()));
+    video.on_toggle_loop_key(|| with_app(|a| a.video_toggle_loop_hint()));
+    video.on_toggle_shuffle(|| with_app(|a| a.video_toggle_shuffle()));
+    video.on_set_rate(|r| with_app(|a| a.video_set_rate(r)));
+    video.on_rate_step(|d| with_app(|a| a.video_rate_step(d)));
     video.on_toggle_fullscreen(|| with_app(|a| a.toggle_fullscreen()));
     video.on_resized(|| with_app(|a| a.video_resized()));
 }

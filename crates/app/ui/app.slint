@@ -177,6 +177,22 @@ export component AppWindow inherits Window {
                         Video.seek-by(5000);
                         return accept;
                     }
+                    if e.text == "r" || e.text == "R" {
+                        Video.toggle-loop-key();
+                        return accept;
+                    }
+                    if e.text == "s" || e.text == "S" {
+                        Video.toggle-shuffle();
+                        return accept;
+                    }
+                    if e.text == ">" || (e.modifiers.shift && e.text == ".") {
+                        Video.rate-step(1);
+                        return accept;
+                    }
+                    if e.text == "<" || (e.modifiers.shift && e.text == ",") {
+                        Video.rate-step(-1);
+                        return accept;
+                    }
                     if e.text == "m" || e.text == "M" {
                         Video.toggle-mute();
                         return accept;
