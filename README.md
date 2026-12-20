@@ -27,12 +27,12 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 - **Folder tree.** Scans your Pictures and Videos folders by default; add any other folder. Every subfolder shows up in the sidebar with its own count.
 - **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
 - **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.
-- **Viewer.** Full-window viewer with keyboard navigation, zoom up to 800% at full resolution, drag to pan with a zoom navigator in the corner, open file location, and delete to the Recycle Bin.
+- **Viewer.** Photos and videos open in their own window, so closing the viewer never closes the gallery, and the gallery stays usable behind it. Keyboard navigation, zoom up to 800% at full resolution, drag to pan with a zoom navigator in the corner, open file location, and delete to the Recycle Bin.
 - **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, playback speed, loop, shuffle, zoom and pan, full screen, and controls that hide automatically. Plays what Windows can play.
 - **Looks like Windows 11.** Mica backdrop, dark and light themes.
 - **Instant start.** A SQLite index means the gallery opens immediately on later launches; a background rescan picks up changes.
 
-- **Open from File Explorer.** Double-click or right-click > Open with a photo or video and it opens straight in the viewer, with the arrow keys stepping through the other files in that folder.
+- **Open from File Explorer.** Double-click or right-click > Open with a photo or video and it opens straight in the viewer window (the gallery stays hidden), with the arrow keys stepping through the other files in that folder. The back arrow or Esc brings up the gallery on that folder; closing the viewer window quits.
 
 ### Open photos from File Explorer
 
@@ -54,7 +54,7 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 | Viewer | H | Add / remove favorite (the heart button does the same) |
 | Viewer | F5 | Start a slideshow from this item (the Slideshow button in the gallery header starts one from the first item of the view) |
 | Viewer | Delete | Move to Recycle Bin |
-| Viewer | Esc or Backspace | Close |
+| Viewer | Esc or Backspace | Leave zoom or full screen first, then close the viewer window (the gallery stays open) |
 | Slideshow | Space | Pause / resume |
 | Slideshow | Left / Right | Previous / next |
 | Slideshow | S | Shuffle on / off |

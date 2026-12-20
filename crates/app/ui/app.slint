@@ -6,10 +6,11 @@ import { ConfirmDialog } from "components/dialogs.slint";
 import { TipBubble } from "components/tip.slint";
 import { Gallery, RowData, ScrubTick, TileData } from "components/grid.slint";
 import { FirstScanState, EmptyState } from "components/states.slint";
-import { Viewer, Video, Zoom, Slide } from "components/viewer.slint";
+import { Video, Zoom, Slide } from "components/viewer.slint";
+import { ViewerWindow } from "viewer-window.slint";
 import { SettingsPage } from "components/settings.slint";
 
-export { Theme, FolderEntry, RowData, TileData, Video, Zoom, Slide }
+export { Theme, FolderEntry, RowData, TileData, Video, Zoom, Slide, ViewerWindow }
 
 export component AppWindow inherits Window {
     title: "Instant Gallery";
@@ -82,21 +83,6 @@ export component AppWindow inherits Window {
     out property <int> columns: gallery.columns;
     out property <length> grid-view-height: gallery.view-height;
 
-    in property <bool> viewer-open;
-    in property <image> viewer-image;
-    in property <string> viewer-title;
-    in property <string> viewer-subtitle;
-    in property <string> viewer-details;
-    in property <string> viewer-position;
-    in property <string> viewer-error;
-    in property <bool> viewer-is-video;
-    in property <string> viewer-duration;
-    in property <bool> viewer-loading;
-    in property <bool> viewer-has-prev;
-    in property <bool> viewer-has-next;
-    in property <bool> viewer-favorite;
-    in property <bool> viewer-can-favorite;
-
     // --- callbacks to Rust ---------------------------------------------------
     callback nav-select(int);
     callback nav-toggled(bool);
@@ -115,14 +101,9 @@ export component AppWindow inherits Window {
     callback scrub-seek(float);
     callback scrub-hover(float);
     callback layout-metrics(length, length);
-    callback viewer-close;
-    callback viewer-step(int);
-    callback viewer-jump(bool);
-    callback viewer-reveal;
-    callback viewer-delete;
-    callback viewer-play;
-    callback viewer-favorite-toggle;
     callback toggle-favorite-focused;
+    // The Slideshow button: from the first item of the view, in the viewer window.
+    callback slideshow-start;
     callback otd-open;
     callback otd-dismiss;
     callback dismiss-error;
@@ -134,6 +115,9 @@ export component AppWindow inherits Window {
     public function apply-theme(dark: bool) {
         Theme.dark = dark;
         Palette.color-scheme = dark ? ColorScheme.dark : ColorScheme.light;
+    }
+    public function focus-keys() {
+        keys.focus();
     }
     public function ensure-row(row: int) {
         gallery.ensure-row(row);
@@ -166,119 +150,6 @@ export component AppWindow inherits Window {
         }
 
         key-pressed(e) => {
-            if root.viewer-open {
-                if Slide.active {
-                    if e.text == Key.Escape {
-                        Slide.exit();
-                    } else if e.text == Key.Space {
-                        viewer.poke();
-                        Slide.toggle-pause();
-                    } else if e.text == Key.LeftArrow || e.text == Key.UpArrow || e.text == Key.PageUp {
-                        Slide.prev();
-                    } else if e.text == Key.RightArrow || e.text == Key.DownArrow || e.text == Key.PageDown {
-                        Slide.next();
-                    } else if (e.text == "s" || e.text == "S") && !e.modifiers.control {
-                        viewer.poke();
-                        Slide.toggle-shuffle();
-                    } else if (e.text == "m" || e.text == "M") && !e.modifiers.control {
-                        Video.toggle-mute();
-                    }
-                    return accept;
-                }
-                if e.text == Key.F5 {
-                    Slide.start(true);
-                    return accept;
-                }
-                if viewer.handle-key(e) {
-                    return accept;
-                }
-                // Esc leaves full screen first, then closes the viewer.
-                if e.text == Key.Escape && Video.fullscreen {
-                    Video.toggle-fullscreen();
-                    return accept;
-                }
-                if (e.text == "h" || e.text == "H") && !e.modifiers.control && !e.modifiers.alt {
-                    root.viewer-favorite-toggle();
-                    return accept;
-                }
-                if root.viewer-is-video && !e.modifiers.control && !e.modifiers.alt {
-                    viewer.poke();
-                    if e.text == Key.Space || e.text == Key.Return || e.text == "k" || e.text == "K" {
-                        viewer.toggle-play();
-                        return accept;
-                    }
-                    if e.text == "j" || e.text == "J" {
-                        Video.seek-by(-10000);
-                        return accept;
-                    }
-                    if e.text == "l" || e.text == "L" {
-                        Video.seek-by(10000);
-                        return accept;
-                    }
-                    if e.modifiers.shift && e.text == Key.LeftArrow {
-                        Video.seek-by(-5000);
-                        return accept;
-                    }
-                    if e.modifiers.shift && e.text == Key.RightArrow {
-                        Video.seek-by(5000);
-                        return accept;
-                    }
-                    if e.text == "r" || e.text == "R" {
-                        Video.toggle-loop-key();
-                        return accept;
-                    }
-                    if e.text == "s" || e.text == "S" {
-                        Video.toggle-shuffle();
-                        return accept;
-                    }
-                    if e.text == ">" || (e.modifiers.shift && e.text == ".") {
-                        Video.rate-step(1);
-                        return accept;
-                    }
-                    if e.text == "<" || (e.modifiers.shift && e.text == ",") {
-                        Video.rate-step(-1);
-                        return accept;
-                    }
-                    if e.text == "m" || e.text == "M" {
-                        Video.toggle-mute();
-                        return accept;
-                    }
-                    if e.text == "f" || e.text == "F" {
-                        Video.toggle-fullscreen();
-                        return accept;
-                    }
-                    if e.text == Key.UpArrow {
-                        Video.volume-step(0.1);
-                        return accept;
-                    }
-                    if e.text == Key.DownArrow {
-                        Video.volume-step(-0.1);
-                        return accept;
-                    }
-                    if e.text.character-count == 1 && e.text.is-float() {
-                        // 0-9: jump to 0%..90%
-                        Video.seek-fraction(e.text.to-float() / 10);
-                        return accept;
-                    }
-                }
-                if e.text == Key.Escape || e.text == Key.Backspace {
-                    root.viewer-close();
-                    keys.focus();
-                } else if e.text == Key.LeftArrow || e.text == Key.PageUp || e.text == Key.UpArrow {
-                    root.viewer-step(-1);
-                } else if e.text == Key.RightArrow || e.text == Key.PageDown || e.text == Key.DownArrow {
-                    root.viewer-step(1);
-                } else if e.text == Key.Home {
-                    root.viewer-jump(false);
-                } else if e.text == Key.End {
-                    root.viewer-jump(true);
-                } else if e.text == Key.Delete {
-                    viewer.ask-delete();
-                } else {
-                    return reject;
-                }
-                return accept;
-            }
             if e.modifiers.control && e.text == "1" {
                 root.nav-select(0);
                 return accept;
@@ -536,7 +407,7 @@ export component AppWindow inherits Window {
                                     glyph: "\u{E768}";
                                     text: "Slideshow";
                                     clicked => {
-                                        Slide.start(false);
+                                        root.slideshow-start();
                                         keys.focus();
                                     }
                                 }
@@ -544,7 +415,7 @@ export component AppWindow inherits Window {
                                     glyph: "\u{E768}";
                                     label: "Slideshow";
                                     clicked => {
-                                        Slide.start(false);
+                                        root.slideshow-start();
                                         keys.focus();
                                     }
                                 }
@@ -779,39 +650,6 @@ export component AppWindow inherits Window {
             x: 52px;
             y: nav.tip-y - self.height / 2;
             text: nav.tip-text;
-        }
-
-        viewer := Viewer {
-            x: 0;
-            y: 0;
-            width: root.width;
-            height: root.height;
-            open: root.viewer-open;
-            image: root.viewer-image;
-            title: root.viewer-title;
-            subtitle: root.viewer-subtitle;
-            details: root.viewer-details;
-            position: root.viewer-position;
-            error: root.viewer-error;
-            is-video: root.viewer-is-video;
-            duration: root.viewer-duration;
-            loading: root.viewer-loading;
-            has-prev: root.viewer-has-prev;
-            has-next: root.viewer-has-next;
-            favorite: root.viewer-favorite;
-            can-favorite: root.viewer-can-favorite;
-            toggle-favorite => { root.viewer-favorite-toggle(); }
-            close => {
-                root.viewer-close();
-                keys.focus();
-            }
-            step(d) => { root.viewer-step(d); }
-            reveal => { root.viewer-reveal(); }
-            delete-confirmed => {
-                root.viewer-delete();
-                keys.focus();
-            }
-            play => { root.viewer-play(); }
         }
 
         if root.remove-ask : ConfirmDialog {

@@ -13,7 +13,7 @@ use slint::{ComponentHandle, Image, Rgba8Pixel, SharedPixelBuffer};
 use crate::app::{post, with_app, App};
 use crate::backend::Platform;
 use crate::util;
-use crate::{AppWindow, Zoom};
+use crate::{ViewerWindow, Zoom};
 
 /// Longest side of the full-resolution decode used when zooming (keeps one
 /// picture within what every GPU takes as a texture).
@@ -184,23 +184,25 @@ impl App {
 
     /// Open (or move) the viewer to a flat position of the current view.
     pub fn show_viewer_at(&self, flat: usize) {
-        let Some(ui) = self.ui.upgrade() else { return };
         let Some(item) = self.grid.item_at(flat) else { return };
+        let vw = &self.viewer_win;
         let n = self.grid.len();
         let video = item.kind == MediaKind::Video;
 
-        ui.set_viewer_title(util::file_name(&item.path).into());
-        ui.set_viewer_subtitle(util::long_date(item.sort_time(SortKey::Taken)).into());
-        ui.set_viewer_details(details(&item).into());
-        ui.set_viewer_position(format!("{} of {}", util::thousands(flat + 1), util::thousands(n)).into());
-        ui.set_viewer_is_video(video);
-        ui.set_viewer_duration(item.meta.duration_ms.map(util::duration).unwrap_or_default().into());
-        ui.set_viewer_has_prev(flat > 0);
-        ui.set_viewer_has_next(flat + 1 < n || (video && self.shuffle_on()));
-        ui.set_viewer_error("".into());
-        ui.set_viewer_favorite(item.favorite);
-        ui.set_viewer_can_favorite(item.id > 0);
-        ui.set_focused_flat(flat as i32);
+        vw.set_viewer_title(util::file_name(&item.path).into());
+        vw.set_viewer_subtitle(util::long_date(item.sort_time(SortKey::Taken)).into());
+        vw.set_viewer_details(details(&item).into());
+        vw.set_viewer_position(format!("{} of {}", util::thousands(flat + 1), util::thousands(n)).into());
+        vw.set_viewer_is_video(video);
+        vw.set_viewer_duration(item.meta.duration_ms.map(util::duration).unwrap_or_default().into());
+        vw.set_viewer_has_prev(flat > 0);
+        vw.set_viewer_has_next(flat + 1 < n || (video && self.shuffle_on()));
+        vw.set_viewer_error("".into());
+        vw.set_viewer_favorite(item.favorite);
+        vw.set_viewer_can_favorite(item.id > 0);
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_focused_flat(flat as i32);
+        }
 
         let (full, new_item) = {
             let mut v = self.viewer.borrow_mut();
@@ -218,29 +220,31 @@ impl App {
         };
         {
             // Zoom starts at fit for every new item.
-            let z = ui.global::<Zoom>();
+            let z = vw.global::<Zoom>();
             let (fw, fh) = item.meta.width.zip(item.meta.height).unwrap_or((0, 0));
             // A video reports its own size once it is loaded.
             z.set_full_w(if video { 0 } else { fw as i32 });
             z.set_full_h(if video { 0 } else { fh as i32 });
-            z.set_dpi(ui.window().scale_factor());
             if new_item {
                 z.set_reset_token(z.get_reset_token().wrapping_add(1));
             }
         }
         match full {
             Some(img) => {
-                ui.set_viewer_image(img);
-                ui.set_viewer_loading(false);
+                vw.set_viewer_image(img);
+                vw.set_viewer_loading(false);
             }
             None => {
-                ui.set_viewer_image(self.thumbs.borrow().peek(item.id).unwrap_or_default());
-                ui.set_viewer_loading(true);
+                vw.set_viewer_image(self.thumbs.borrow().peek(item.id).unwrap_or_default());
+                vw.set_viewer_loading(true);
             }
         }
-        ui.set_viewer_open(true);
+        vw.set_viewer_open(true);
+        // Own window: shown (or raised) first, so its size and scale are known.
+        self.present_viewer();
+        vw.global::<Zoom>().set_dpi(vw.window().scale_factor());
 
-        self.queue_decodes(&ui, flat, &item, false);
+        self.queue_decodes(flat, &item, false);
 
         // Videos play in the viewer; stepping away drops the old player.
         if video {
@@ -253,8 +257,8 @@ impl App {
     /// Queue the decodes for the item at `flat` and its likely next steps,
     /// current first. Skips what is cached or already on its way. With
     /// `append` the jobs go behind whatever is queued instead of replacing it.
-    pub fn queue_decodes(&self, ui: &AppWindow, flat: usize, item: &MediaItem, append: bool) {
-        let size = ui.window().size();
+    pub fn queue_decodes(&self, flat: usize, item: &MediaItem, append: bool) {
+        let size = self.viewer_win.window().size();
         let (w, h) = (size.width.max(640), size.height.max(480));
         let mut jobs = Vec::new();
         {
@@ -284,9 +288,8 @@ impl App {
 
     /// Decode the item at `flat` ahead of time (the slideshow's next picture).
     pub fn preload_flat(&self, flat: usize) {
-        let Some(ui) = self.ui.upgrade() else { return };
         let Some(it) = self.grid.item_at(flat) else { return };
-        let size = ui.window().size();
+        let size = self.viewer_win.window().size();
         let job = {
             let mut v = self.viewer.borrow_mut();
             if v.full.contains_key(&it.id) || v.inflight.contains(&it.id) {
@@ -328,7 +331,7 @@ impl App {
             let v = self.viewer.borrow();
             (v.open, v.flat)
         };
-        if let (true, Some(ui)) = (open, self.ui.upgrade()) {
+        if let (true, Some(ui)) = (open, self.vw.upgrade()) {
             ui.set_viewer_has_next(flat + 1 < self.grid.len() || (self.grid.is_video_at(flat) && self.shuffle_on()));
         }
     }
@@ -340,7 +343,12 @@ impl App {
         }
     }
 
+    /// Close the viewer window: stop playback, free the full-size images and
+    /// put the keyboard on the gallery, on the tile of the last item viewed.
+    /// Safe to call when the viewer is already closed.
     pub fn close_viewer(&self) {
+        // Remember the window first: full screen is left right after.
+        self.save_viewer_geometry();
         self.slide_end();
         self.stop_video();
         self.set_fullscreen(false);
@@ -350,17 +358,33 @@ impl App {
             v.clear();
             v.flat
         };
+        if let Some(vw) = self.vw.upgrade() {
+            vw.set_viewer_open(false);
+            vw.set_viewer_image(Image::default());
+            vw.set_viewer_loading(false);
+            vw.set_viewer_error("".into());
+            vw.global::<Zoom>().set_full_w(0);
+            vw.global::<Zoom>().set_full_h(0);
+            // Hidden in its normal state, so the next show places it from scratch.
+            vw.window().set_maximized(false);
+            if let Err(e) = vw.hide() {
+                log::warn!("could not hide the viewer window: {e}");
+            }
+        }
         // Favorites removed while the viewer was open leave the view now.
         let removed = self.favs_dirty.get();
         if removed {
             self.regroup(true);
         }
         if let Some(ui) = self.ui.upgrade() {
-            ui.set_viewer_open(false);
             let flat = if removed { ui.get_focused_flat().max(0) as usize } else { flat };
             ui.set_focused_flat(flat as i32);
             if let Some(row) = self.grid.row_of_flat(flat) {
                 ui.invoke_ensure_row(row as i32);
+            }
+            if ui.window().is_visible() {
+                gallery_win::bring_to_front(crate::hwnd_of(&ui));
+                ui.invoke_focus_keys();
             }
         }
     }
@@ -376,7 +400,7 @@ impl App {
             }
             v.id == id
         };
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         if detail {
             // Only the zoomed item is interesting; a failure keeps the fitted picture.
             match result {
@@ -482,6 +506,6 @@ impl App {
 }
 
 /// Hook the zoom's request for more detail up to the app.
-pub fn wire_zoom(ui: &AppWindow) {
+pub fn wire_zoom(ui: &ViewerWindow) {
     ui.global::<Zoom>().on_need_detail(|| with_app(|a| a.viewer_need_detail()));
 }

@@ -140,7 +140,7 @@ impl App {
         let interval = settings.get(keys::SLIDE_INTERVAL).and_then(|v| v.trim().parse::<i64>().ok()).map(normalize_interval).unwrap_or(DEFAULT_INTERVAL);
         self.slide.interval.set(interval);
         self.slide.shuffle.set(matches!(settings.get(keys::SLIDE_SHUFFLE).map(String::as_str), Some("1") | Some("true")));
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             let s = ui.global::<Slide>();
             s.set_interval_s(interval as i32);
             s.set_shuffle(self.slide.shuffle.get());
@@ -150,7 +150,7 @@ impl App {
     /// Start the slideshow: from the item in the viewer, or from the first
     /// item of the gallery view.
     pub fn slide_start(&self, from_viewer: bool) {
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         let n = self.grid.len();
         if self.slide.active.get() || n == 0 {
             return;
@@ -207,7 +207,7 @@ impl App {
         s.busy.set(false);
         s.pending.set(None);
         self.platform.keep_awake(false);
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             let g = ui.global::<Slide>();
             g.set_active(false);
             g.set_paused(false);
@@ -283,7 +283,7 @@ impl App {
             s.pending.set(Some(delta));
             return;
         }
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         s.busy.set(true);
         s.advance_timer.stop();
         ui.global::<Slide>().set_veil(true);
@@ -302,7 +302,7 @@ impl App {
         let since = Instant::now();
         s.ready_timer.start(TimerMode::Repeated, READY_POLL, move || {
             with_app(|a| {
-                let loading = a.ui.upgrade().is_some_and(|ui| ui.get_viewer_loading());
+                let loading = a.vw.upgrade().is_some_and(|ui| ui.get_viewer_loading());
                 if loading && since.elapsed() < READY_MAX {
                     return;
                 }
@@ -315,7 +315,7 @@ impl App {
     fn slide_reveal(&self) {
         let s = &self.slide;
         s.ready_timer.stop();
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             ui.global::<Slide>().set_veil(false);
         }
         s.busy.set(false);
@@ -332,7 +332,7 @@ impl App {
         }
         let paused = !s.paused.get();
         s.paused.set(paused);
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             ui.global::<Slide>().set_paused(paused);
         }
         let video = self.grid.is_video_at(self.viewer.borrow().flat);
@@ -352,7 +352,7 @@ impl App {
         let secs = normalize_interval(secs as i64);
         self.slide.interval.set(secs);
         self.backend.set_setting(keys::SLIDE_INTERVAL, &secs.to_string());
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             ui.global::<Slide>().set_interval_s(secs as i32);
         }
         if !self.slide.busy.get() {
@@ -364,7 +364,7 @@ impl App {
         let on = !self.slide.shuffle.get();
         self.slide.shuffle.set(on);
         self.backend.set_setting(keys::SLIDE_SHUFFLE, if on { "1" } else { "0" });
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             ui.global::<Slide>().set_shuffle(on);
         }
         if self.slide.active.get() {
@@ -394,7 +394,7 @@ impl App {
     }
 }
 
-pub fn wire(ui: &crate::AppWindow) {
+pub fn wire(ui: &crate::ViewerWindow) {
     let g = ui.global::<Slide>();
     g.on_start(|from_viewer| with_app(|a| a.slide_start(from_viewer)));
     g.on_exit(|| with_app(|a| a.slide_stop()));

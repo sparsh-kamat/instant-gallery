@@ -37,6 +37,8 @@ pub mod keys {
     /// Slideshow: seconds per photo, and whether the order is shuffled.
     pub const SLIDE_INTERVAL: &str = "slideshow_interval";
     pub const SLIDE_SHUFFLE: &str = "slideshow_shuffle";
+    /// The viewer window: "x,y,width,height,maximized" in physical pixels.
+    pub const VIEWER_WINDOW: &str = "viewer_window";
 }
 
 /// What the app knows before the first event arrives.
@@ -67,7 +69,7 @@ impl Backend {
         match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
-                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED, keys::SLIDE_INTERVAL, keys::SLIDE_SHUFFLE]
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED, keys::SLIDE_INTERVAL, keys::SLIDE_SHUFFLE, keys::VIEWER_WINDOW]
                 {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {

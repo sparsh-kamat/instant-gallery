@@ -22,7 +22,8 @@ use crate::scrub::Scrub;
 use crate::slideshow::SlideCtl;
 use crate::video::VideoCtl;
 use crate::viewer::{DecodeWorker, ViewerState};
-use crate::{util, AppWindow, FolderEntry, ScrubTick, Video};
+use crate::viewer_window::Geometry;
+use crate::{util, AppWindow, FolderEntry, ScrubTick, Video, ViewerWindow};
 
 thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -98,6 +99,12 @@ pub const TILE_DEFAULT: f32 = 184.0;
 
 pub struct App {
     pub ui: slint::Weak<AppWindow>,
+    /// The viewer's own window (kept alive here; hidden while no item is open).
+    pub viewer_win: ViewerWindow,
+    /// Weak handle to the same window, for the viewer code (`self.vw.upgrade()`).
+    pub vw: slint::Weak<ViewerWindow>,
+    /// Where the viewer window was last seen (physical pixels), saved in the settings.
+    pub(crate) viewer_saved: Cell<Option<Geometry>>,
     pub backend: Backend,
     pub platform: Platform,
     pub grid: Rc<GridModel>,
@@ -137,7 +144,9 @@ pub struct App {
     otd_dismissed: RefCell<String>,
     /// Item ids whose thumbnails the banner shows.
     banner_ids: RefCell<Vec<i64>>,
-    hwnd: isize,
+    /// The gallery window's native handle (0 until it is shown).
+    pub(crate) hwnd: Cell<isize>,
+    pub(crate) dark: bool,
 }
 
 /// Today's date. `IG_TODAY=YYYY-MM-DD` overrides it (to try "On this day").
@@ -149,7 +158,7 @@ fn today() -> chrono::NaiveDate {
 }
 
 impl App {
-    pub fn new(ui: &AppWindow, backend: Backend, dark: bool, hwnd: isize) -> Rc<App> {
+    pub fn new(ui: &AppWindow, vw: &ViewerWindow, backend: Backend, dark: bool, hwnd: isize) -> Rc<App> {
         // ~2,000 thumbnails, and never more than 384 MiB of pixels.
         let thumbs = Rc::new(RefCell::new(ThumbCache::new(2000, 384 << 20)));
         let request = Box::new(|id: i64, path: &std::path::Path| {
@@ -162,6 +171,9 @@ impl App {
         let platform = backend.platform();
         Rc::new(App {
             ui: ui.as_weak(),
+            viewer_win: vw.clone_strong(),
+            vw: vw.as_weak(),
+            viewer_saved: Cell::new(None),
             platform,
             decoder: DecodeWorker::new(platform),
             backend,
@@ -189,7 +201,8 @@ impl App {
             otd: RefCell::new(Vec::new()),
             otd_dismissed: RefCell::new(String::new()),
             banner_ids: RefCell::new(Vec::new()),
-            hwnd,
+            hwnd: Cell::new(hwnd),
+            dark,
         })
     }
 
@@ -216,6 +229,7 @@ impl App {
         let columns = ui.get_columns().max(1) as usize;
         self.columns.set(columns);
         self.grid.relayout(columns, &|s, c| self.backend.layout_rows(s, c));
+        self.viewer_saved.set(s.get(keys::VIEWER_WINDOW).and_then(|v| Geometry::decode(v)));
         self.load_video_prefs(&startup.settings);
         self.load_slide_prefs(&startup.settings);
         *self.otd_dismissed.borrow_mut() = s.get(keys::OTD_DISMISSED).cloned().unwrap_or_default();
@@ -286,9 +300,9 @@ impl App {
                     v.open && v.id == id
                 };
                 if show_in_viewer {
-                    if let Some(ui) = self.ui.upgrade() {
-                        if ui.get_viewer_loading() {
-                            ui.set_viewer_image(img);
+                    if let Some(vw) = self.vw.upgrade() {
+                        if vw.get_viewer_loading() {
+                            vw.set_viewer_image(img);
                         }
                     }
                 }
@@ -446,9 +460,9 @@ impl App {
         }
         self.grid.set_favorite(item.id, favorite);
         self.refresh_favorite_count();
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(vw) = self.vw.upgrade() {
             if self.viewer.borrow().open && self.viewer.borrow().id == item.id {
-                ui.set_viewer_favorite(favorite);
+                vw.set_viewer_favorite(favorite);
             }
         }
         // Unfavoriting inside Favorites removes the item from the view; with the
@@ -560,11 +574,15 @@ impl App {
             match self.grid.flat_of_id(id) {
                 Some(f) => {
                     self.viewer.borrow_mut().flat = f;
-                    ui.set_viewer_position(format!("{} of {}", util::thousands(f + 1), util::thousands(n)).into());
-                    ui.set_viewer_has_prev(f > 0);
-                    ui.set_viewer_has_next(f + 1 < n);
+                    self.viewer_win.set_viewer_position(format!("{} of {}", util::thousands(f + 1), util::thousands(n)).into());
+                    self.viewer_win.set_viewer_has_prev(f > 0);
+                    self.viewer_win.set_viewer_has_next(f + 1 < n);
                 }
-                None if n == 0 => self.close_viewer(),
+                // Nothing left to show: the gallery takes over (it may not be shown yet).
+                None if n == 0 => {
+                    self.show_main_window();
+                    self.close_viewer()
+                }
                 None => self.show_viewer_at(flat.min(n - 1)),
             }
         }
@@ -969,7 +987,7 @@ impl App {
 
     pub fn add_folder(&self) {
         let platform = self.platform;
-        let owner = self.hwnd;
+        let owner = self.hwnd.get();
         let existing = self.roots.borrow().clone();
         thread::spawn(move || {
             if let Some(path) = platform.pick_folder(owner, &existing) {
@@ -1049,7 +1067,7 @@ fn install_frame_timer(ui: &AppWindow) {
 }
 
 /// Connect the Slint callbacks to the app.
-pub fn wire(ui: &AppWindow) {
+pub fn wire(ui: &AppWindow, vw: &ViewerWindow) {
     if std::env::var_os("IG_FRAMETIMES").is_some_and(|v| v == "1") {
         install_frame_timer(ui);
     }
@@ -1069,14 +1087,8 @@ pub fn wire(ui: &AppWindow) {
     ui.on_scrub_seek(|f| with_app(|a| a.scrub_seek(f)));
     ui.on_scrub_hover(|f| with_app(|a| a.scrub_hover(f)));
     ui.on_layout_metrics(|px, h| with_app(|a| a.layout_metrics(px, h)));
-    ui.on_viewer_close(|| with_app(|a| a.close_viewer()));
-    ui.on_viewer_step(|d| with_app(|a| a.viewer_step(d)));
-    ui.on_viewer_jump(|end| with_app(|a| a.viewer_jump(end)));
-    ui.on_viewer_reveal(|| with_app(|a| a.viewer_reveal()));
-    ui.on_viewer_delete(|| with_app(|a| a.viewer_delete()));
-    ui.on_viewer_play(|| with_app(|a| a.viewer_play()));
-    ui.on_viewer_favorite_toggle(|| with_app(|a| a.viewer_favorite()));
     ui.on_toggle_favorite_focused(|| with_app(|a| a.toggle_favorite_focused()));
+    ui.on_slideshow_start(|| with_app(|a| a.slide_start(false)));
     ui.on_otd_open(|| with_app(|a| a.select_nav(NAV_ON_THIS_DAY)));
     ui.on_otd_dismiss(|| with_app(|a| a.dismiss_otd()));
     ui.on_dismiss_error(|| with_app(|a| a.dismiss_error()));
@@ -1084,10 +1096,19 @@ pub fn wire(ui: &AppWindow) {
     ui.on_open_with_remove(|| with_app(|a| a.open_with_remove()));
     ui.on_choose_default_apps(|| with_app(|a| a.choose_default_apps()));
 
-    crate::viewer::wire_zoom(ui);
-    crate::slideshow::wire(ui);
+    crate::viewer_window::wire_windows(ui, vw);
+    vw.on_viewer_close(|| with_app(|a| a.viewer_back()));
+    vw.on_viewer_step(|d| with_app(|a| a.viewer_step(d)));
+    vw.on_viewer_jump(|end| with_app(|a| a.viewer_jump(end)));
+    vw.on_viewer_reveal(|| with_app(|a| a.viewer_reveal()));
+    vw.on_viewer_delete(|| with_app(|a| a.viewer_delete()));
+    vw.on_viewer_play(|| with_app(|a| a.viewer_play()));
+    vw.on_viewer_favorite_toggle(|| with_app(|a| a.viewer_favorite()));
 
-    let video = ui.global::<Video>();
+    crate::viewer::wire_zoom(vw);
+    crate::slideshow::wire(vw);
+
+    let video = vw.global::<Video>();
     video.on_toggle_play(|| with_app(|a| a.video_toggle()));
     video.on_replay(|| with_app(|a| a.video_replay()));
     video.on_scrub(|f, done| with_app(|a| a.video_scrub(f, done)));

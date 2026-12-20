@@ -127,9 +127,9 @@ impl App {
                 let v = self.viewer.borrow();
                 (v.flat, v.id)
             };
-            if let (Some(ui), Some(item)) = (self.ui.upgrade(), self.grid.item_at(flat)) {
+            if let Some(item) = self.grid.item_at(flat) {
                 if item.id == id {
-                    self.queue_decodes(&ui, flat, &item, true);
+                    self.queue_decodes(flat, &item, true);
                 }
             }
         }

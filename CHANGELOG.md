@@ -8,6 +8,7 @@ All notable changes to this project are documented here. The format follows
 
 ### Changed
 - The folder tree in the sidebar starts collapsed every time the app opens, instead of restoring every folder you ever expanded.
+- Photos and videos now open in their own window instead of covering the gallery. Closing the viewer (its window button, Esc, or the back arrow) can no longer close the gallery, and the gallery stays usable behind it: click another tile and the same viewer window shows that one. The viewer's own × button is gone, since the window's close button does that job. The viewer window remembers its size, position and whether it was maximized. A file opened from File Explorer shows only the viewer; the back arrow (or Esc) brings up the gallery on that folder.
 
 ## [0.3.0] - 2026-12-20
 

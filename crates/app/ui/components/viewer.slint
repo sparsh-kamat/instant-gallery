@@ -1,4 +1,4 @@
-// Full-window viewer layer. Always dark, whatever the app theme, so photos
+// Viewer layer: fills the viewer window (see viewer-window.slint). Always dark, whatever the app theme, so photos
 // are judged against neutral black. Videos play right here: the picture is
 // the live frame and the transport controls float on top of it.
 import { Button, Spinner } from "std-widgets.slint";
@@ -639,6 +639,11 @@ export component Viewer inherits Rectangle {
         }
         if e.text == "-" || e.text == "_" {
             root.zoom-out();
+            return true;
+        }
+        // Esc first leaves the zoom; the window closes on the next one.
+        if e.text == Key.Escape && root.zoomed {
+            root.go-fit();
             return true;
         }
         // For a video, 0 jumps to the start unless it is zoomed in.
@@ -1343,18 +1348,6 @@ export component Viewer inherits Rectangle {
                             hover-fill: #ffffff14;
                             pressed-fill: #ffffff0a;
                             clicked => { confirm.show(); }
-                        }
-                    }
-
-                    VerticalLayout {
-                        alignment: center;
-                        IconButton {
-                            glyph: "\u{E711}";
-                            label: "Close";
-                            foreground: white;
-                            hover-fill: #c42b1c;
-                            pressed-fill: #c42b1ccc;
-                            clicked => { root.close(); }
                         }
                     }
                 }

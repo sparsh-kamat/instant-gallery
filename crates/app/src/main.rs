@@ -11,8 +11,9 @@
 //! `IG_TODAY=YYYY-MM-DD` (pretend it is that day, to try "On this day"),
 //! `IG_SLIDE_WINDOWED=1` (slideshow without full screen, for screenshots).
 //!
-//! `instant-gallery.exe <photo or video>` opens that file in the viewer, with
-//! the other files of its folder one arrow key away (File Explorer "Open with").
+//! `instant-gallery.exe <photo or video>` opens that file in the viewer window
+//! (the gallery window stays hidden), with the other files of its folder one
+//! arrow key away (File Explorer "Open with").
 
 slint::include_modules!();
 
@@ -28,6 +29,7 @@ mod slideshow;
 mod util;
 mod video;
 mod viewer;
+mod viewer_window;
 
 use std::path::PathBuf;
 use std::sync::Arc;
@@ -60,8 +62,8 @@ fn fonts() -> (&'static str, &'static str, &'static str) {
     }
 }
 
-/// The Win32 HWND of the main window, or 0.
-fn hwnd_of(ui: &AppWindow) -> isize {
+/// The Win32 HWND of a window (once it has been shown), or 0.
+pub(crate) fn hwnd_of<C: ComponentHandle>(ui: &C) -> isize {
     use raw_window_handle::{HasWindowHandle, RawWindowHandle};
     let handle = ui.window().window_handle();
     match handle.window_handle() {
@@ -75,7 +77,7 @@ fn hwnd_of(ui: &AppWindow) -> isize {
 
 /// Call `f` once the native window exists (polled every frame, up to
 /// `tries` times; then `f` runs anyway with an HWND of 0).
-fn when_window_ready(weak: slint::Weak<AppWindow>, tries: u32, f: impl FnOnce(AppWindow, isize) + 'static) {
+pub(crate) fn when_window_ready<C: ComponentHandle + 'static>(weak: slint::Weak<C>, tries: u32, f: impl FnOnce(C, isize) + 'static) {
     slint::Timer::single_shot(std::time::Duration::from_millis(16), move || {
         let Some(ui) = weak.upgrade() else { return };
         let hwnd = hwnd_of(&ui);
@@ -90,6 +92,18 @@ fn when_window_ready(weak: slint::Weak<AppWindow>, tries: u32, f: impl FnOnce(Ap
     });
 }
 
+/// Mica and the title bar colour for the gallery window, once it has a handle.
+/// Mock mode leaves the window alone unless asked, so it runs before
+/// gallery-win is implemented.
+pub(crate) fn style_main_window(ui: &AppWindow, hwnd: isize, dark: bool, mock: bool) {
+    if hwnd != 0 && (!mock || env_flag("IG_MOCK_NATIVE").unwrap_or(false)) {
+        match gallery_win::apply_window_style(hwnd, dark) {
+            Ok(()) => ui.global::<Theme>().set_mica(env_flag("IG_MICA").unwrap_or(true)),
+            Err(e) => log::warn!("window style: {e:#}"),
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     util::mark_start();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
@@ -102,6 +116,10 @@ fn main() -> anyhow::Result<()> {
     }
 
     let ui = AppWindow::new()?;
+    let vw = ViewerWindow::new()?;
+    // A file opened from Explorer shows only the viewer; the gallery window
+    // stays hidden until the user goes back to it.
+    let viewer_only = target.file.is_some();
 
     let dark = if has("--dark") {
         true
@@ -113,29 +131,32 @@ fn main() -> anyhow::Result<()> {
         gallery_win::system_prefers_dark()
     };
     let (icon_font, ui_font, display_font) = fonts();
+    // Each window has its own copy of the Theme global.
     let theme = ui.global::<Theme>();
     theme.set_icon_font(icon_font.into());
     theme.set_ui_font(ui_font.into());
     theme.set_display_font(display_font.into());
+    let theme = vw.global::<Theme>();
+    theme.set_icon_font(icon_font.into());
+    theme.set_ui_font(ui_font.into());
+    theme.set_display_font(display_font.into());
     ui.invoke_apply_theme(dark);
+    vw.invoke_apply_theme(dark);
     ui.set_version(env!("CARGO_PKG_VERSION").into());
     ui.set_mock(mock);
 
-    app::wire(&ui);
-    ui.show()?;
+    app::wire(&ui, &vw);
+    if !viewer_only {
+        ui.show()?;
+    }
 
     // The native window exists once the event loop runs. Then: fetch the HWND
     // (folder picker owner), apply Mica + the title bar colour, pick the
     // thumbnail size for this screen and start the library.
-    when_window_ready(ui.as_weak(), 120, move |ui, hwnd| {
-        // Mock mode leaves the window alone unless asked, so it runs before
-        // gallery-win is implemented.
-        if hwnd != 0 && (!mock || env_flag("IG_MOCK_NATIVE").unwrap_or(false)) {
-            match gallery_win::apply_window_style(hwnd, dark) {
-                Ok(()) => ui.global::<Theme>().set_mica(env_flag("IG_MICA").unwrap_or(true)),
-                Err(e) => log::warn!("window style: {e:#}"),
-            }
-        }
+    let weak_vw = vw.as_weak();
+    let setup = move |ui: AppWindow, hwnd: isize| {
+        let Some(vw) = weak_vw.upgrade() else { return };
+        style_main_window(&ui, hwnd, dark, mock);
 
         // Square-cropped tiles need more than Explorer's 256 px on big tiles and
         // high-DPI screens; the app adjusts this live as the tile size changes.
@@ -155,7 +176,7 @@ fn main() -> anyhow::Result<()> {
         } else {
             Backend::real(db_path(), scan_on_start, thumb_size, events, on_thumb)
         };
-        let app = app::App::new(&ui, backend, dark, hwnd);
+        let app = app::App::new(&ui, &vw, backend, dark, hwnd);
         app::install(app.clone());
         app.apply_startup(startup);
         match (target.file, target.rejected) {
@@ -163,9 +184,22 @@ fn main() -> anyhow::Result<()> {
             (None, Some(bad)) => app.show_error(format!("Instant Gallery can't open {}", util::file_name(&bad))),
             (None, None) => {}
         }
-    });
+    };
+    if viewer_only {
+        // No gallery window to wait for.
+        let weak = ui.as_weak();
+        slint::Timer::single_shot(std::time::Duration::from_millis(0), move || {
+            if let Some(ui) = weak.upgrade() {
+                setup(ui, 0);
+            }
+        });
+    } else {
+        // The native window exists once the event loop runs.
+        when_window_ready(ui.as_weak(), 120, setup);
+    }
 
     slint::run_event_loop()?;
+    vw.hide()?;
     ui.hide()?;
     app::uninstall();
     Ok(())

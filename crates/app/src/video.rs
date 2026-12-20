@@ -149,7 +149,7 @@ impl App {
     }
 
     fn sync_video_prefs(&self) {
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         let v = ui.global::<Video>();
         v.set_volume(self.video.volume.get());
         v.set_muted(self.video.muted.get());
@@ -170,11 +170,11 @@ impl App {
 
     /// Show `text` over the video for a moment.
     pub fn show_hint(&self, text: &str) {
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         ui.global::<Video>().set_hint(text.into());
         self.video.hint_timer.start(TimerMode::SingleShot, HINT_FOR, || {
             with_app(|a| {
-                if let Some(ui) = a.ui.upgrade() {
+                if let Some(ui) = a.vw.upgrade() {
                     ui.global::<Video>().set_hint("".into());
                 }
             })
@@ -190,7 +190,7 @@ impl App {
 
     /// The viewer covers the whole window: its size in physical pixels.
     fn video_output_size(&self) -> (u32, u32) {
-        match self.ui.upgrade() {
+        match self.vw.upgrade() {
             Some(ui) => {
                 let s = ui.window().size();
                 (s.width.max(16), s.height.max(16))
@@ -203,7 +203,7 @@ impl App {
     /// showing the poster until the first frame arrives.
     pub fn start_video(&self, item: &MediaItem) {
         self.stop_video();
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         let gen = self.video.gen.get() + 1;
         self.video.gen.set(gen);
         let output = self.video_output_size();
@@ -260,7 +260,7 @@ impl App {
         self.video.seek_timer.stop();
         self.video.resize_timer.stop();
         drop(session);
-        if let Some(ui) = self.ui.upgrade() {
+        if let Some(ui) = self.vw.upgrade() {
             let v = ui.global::<Video>();
             v.set_active(false);
             v.set_started(false);
@@ -289,7 +289,7 @@ impl App {
         log::warn!("video {id}: {msg}");
         self.stop_video();
         self.slide_video_failed();
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         ui.global::<Video>().set_error(msg.into());
         ui.set_viewer_loading(false);
         if let Some(poster) = self.viewer.borrow().poster(id).or_else(|| self.thumbs.borrow().peek(id)) {
@@ -309,7 +309,7 @@ impl App {
             frame.map(|f| (f, first))
         };
         let Some((rgba, first)) = taken else { return };
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         match util::to_pixel_buffer(&rgba) {
             Ok(buffer) => {
                 ui.set_viewer_image(Image::from_rgba8(buffer));
@@ -323,7 +323,7 @@ impl App {
     }
 
     pub fn on_video_event(&self, gen: u64, ev: PlayerEvent) {
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         let v = ui.global::<Video>();
         let mut advance = false;
         let mut slide_ended = false;
@@ -435,7 +435,7 @@ impl App {
             }
             (s.playing, s.position_ms)
         });
-        if let (Some((playing, position)), Some(ui)) = (state, self.ui.upgrade()) {
+        if let (Some((playing, position)), Some(ui)) = (state, self.vw.upgrade()) {
             let v = ui.global::<Video>();
             v.set_playing(playing);
             v.set_ended(false);
@@ -450,7 +450,7 @@ impl App {
                 s.playing = false;
             }
         });
-        if let (Some(()), Some(ui)) = (paused, self.ui.upgrade()) {
+        if let (Some(()), Some(ui)) = (paused, self.vw.upgrade()) {
             ui.global::<Video>().set_playing(false);
         }
     }
@@ -488,7 +488,7 @@ impl App {
             s.ended = false;
             ms
         });
-        if let (Some(position), Some(ui)) = (position, self.ui.upgrade()) {
+        if let (Some(position), Some(ui)) = (position, self.vw.upgrade()) {
             let v = ui.global::<Video>();
             v.set_position_ms(ms_i32(position));
             v.set_ended(false);
@@ -649,13 +649,13 @@ impl App {
     }
 
     pub fn toggle_fullscreen(&self) {
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         let on = !ui.global::<Video>().get_fullscreen();
         self.set_fullscreen(on);
     }
 
     pub fn set_fullscreen(&self, on: bool) {
-        let Some(ui) = self.ui.upgrade() else { return };
+        let Some(ui) = self.vw.upgrade() else { return };
         if ui.global::<Video>().get_fullscreen() == on {
             return;
         }

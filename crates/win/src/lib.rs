@@ -30,6 +30,7 @@ mod shell;
 mod style;
 mod thumb;
 mod wic;
+mod window;
 
 pub use com::{filetime_to_unix, is_cloud_placeholder};
 pub use openwith::{
@@ -41,6 +42,7 @@ pub use props::{read_metadata_with, StoreMode};
 #[doc(hidden)]
 pub use thumb::shell_thumbnail_raw;
 pub use thumb::{bgra_to_rgba, fit_within};
+pub use window::ScreenRect;
 
 /// A decoded bitmap: straight (non-premultiplied) RGBA8, row-major, no padding.
 #[derive(Debug, Clone)]
@@ -148,6 +150,27 @@ pub fn pick_folder(owner: isize) -> Option<PathBuf> {
 /// opaque by the renderer.
 pub fn apply_window_style(hwnd: isize, dark: bool) -> Result<()> {
     style::apply_window_style(hwnd, dark)
+}
+
+/// Work area (monitor minus taskbar) of the monitor `hwnd` is on, or of the
+/// primary monitor when `hwnd` is 0.
+pub fn work_area_of_window(hwnd: isize) -> Option<ScreenRect> {
+    window::work_area_of_window(hwnd)
+}
+
+/// Work areas of all connected monitors.
+pub fn work_areas() -> Vec<ScreenRect> {
+    window::work_areas()
+}
+
+/// Restore (if minimised) and raise a top-level window.
+pub fn bring_to_front(hwnd: isize) {
+    window::bring_to_front(hwnd)
+}
+
+/// Dark or light title bar without the Mica backdrop.
+pub fn set_dark_title_bar(hwnd: isize, dark: bool) {
+    window::set_dark_title_bar(hwnd, dark)
 }
 
 /// Whether Windows apps are set to dark mode.
