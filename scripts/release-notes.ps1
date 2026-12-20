@@ -47,6 +47,10 @@ $changes
 
 ## Download
 
+**Easiest: [get Instant Gallery from the Microsoft Store](https://apps.microsoft.com/detail/9P1SVT1P1V07)**. It updates automatically and shows no security warning.
+
+Or download the portable version:
+
 | File | What it is |
 | --- | --- |
 | [**$exe**]($repo/releases/download/$Tag/$exe) | The app. No installer: download and run it. |

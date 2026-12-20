@@ -4,6 +4,8 @@ A fast, local, open-source photo and video gallery for Windows.
 
 Open it, and every photo and video on your PC is in one timeline. No account, no cloud, no web view.
 
+**[Get it from the Microsoft Store](https://apps.microsoft.com/detail/9P1SVT1P1V07)**, free, with automatic updates. Or download the portable exe from [Releases](https://github.com/sparsh-kamat/instant-gallery/releases).
+
 Instant Gallery is an independent project. It is not affiliated with or endorsed by Microsoft.
 
 ![Instant Gallery gallery, dark theme](docs/screenshots/gallery-dark.png)
@@ -61,13 +63,14 @@ Instant Gallery has no account, makes no network requests, and sends no telemetr
 
 ## Install
 
-1. Download `InstantGallery-vX.Y.Z-windows-x64.zip` from the [Releases page](https://github.com/sparsh-kamat/instant-gallery/releases).
-2. Unzip it anywhere and run `instant-gallery.exe`.
+**Recommended: [Microsoft Store](https://apps.microsoft.com/detail/9P1SVT1P1V07).** It installs in one click, updates itself, and Windows shows no security warning.
+
+**Portable:** download `InstantGallery-vX.Y.Z-windows-x64.exe` (or the zip) from the [Releases page](https://github.com/sparsh-kamat/instant-gallery/releases) and run it. Nothing is installed.
 
 Requires Windows 10 or 11, x64.
 
 - HEVC (H.265) video needs Microsoft's HEVC Video Extension from the Microsoft Store. HEIC photos need the HEIF Image Extensions.
-- SmartScreen may show a warning the first time, until enough people have run a new version. Choose "More info", then "Run anyway". Every release exe is built from this repository by GitHub Actions; see the [code signing policy](CODE_SIGNING_POLICY.md).
+- The portable exe is not code-signed, so SmartScreen may show a warning the first time, until enough people have run a new version. Choose "More info", then "Run anyway". Every release exe is built from this repository by GitHub Actions; see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Uninstall
 
