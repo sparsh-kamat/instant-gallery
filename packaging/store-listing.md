@@ -1,6 +1,6 @@
 # Microsoft Store listing: Instant Gallery
 
-Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.2.1, language English (United States).
+Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.3.0, language English (United States).
 
 ## Product name
 
@@ -57,6 +57,10 @@ One timeline of all your photos and videos, grouped by month
 Filter by All, Photos or Videos
 Folder tree in the sidebar: every folder with media, to any depth, with counts
 Opens instantly on later launches thanks to a local index
+Favorites: heart any photo or video with one key and find them in the sidebar
+On this day: photos from this date in earlier years, at the top of the gallery
+Timeline scrubber: jump to any month from a year strip on the right
+Full-screen slideshow with fades, plays videos too
 No account, no sign-in, no cloud service required
 No telemetry, no analytics, no network requests
 Zoom up to 800% at full resolution, drag to pan, double-click to fit or 100%
@@ -67,8 +71,7 @@ Thumbnails from the Windows shell cache, same as File Explorer
 OneDrive and iCloud online-only files are marked and never downloaded in the background
 Sort by date taken or date modified, adjustable tile size
 Delete sends files to the Recycle Bin
-Mica backdrop with light and dark themes
-Adapts to small windows
+Mica backdrop, light and dark themes, adapts to small windows
 Free and open source under the MIT License
 ```
 
@@ -88,6 +91,10 @@ picture viewer
 
 ```
 Version 0.3.0
+- Favorites: press H to heart a photo or video, then open Favorites in the sidebar.
+- On this day: photos from this date in earlier years, shown at the top of the gallery.
+- Timeline scrubber: jump to any month from a year strip on the right.
+- Slideshow: full screen, with fades, for the TV. Press F5.
 - Open photos and videos straight from File Explorer (Open with).
 - Zoom navigator: a small map of the photo shows which part you are looking at.
 - Video speed from 0.25x to 2x, plus shuffle and repeat.
@@ -178,6 +185,9 @@ Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, each un
 5. 05-viewer-zoom.png: zoomed in on a detailed photo, with the navigator map bottom-right. Caption: "Zoom up to 800% with a navigator to find your way"
 6. 06-video-player.png: built-in video player with speed, shuffle and repeat buttons. Caption: "A video player with speed, shuffle and repeat"
 7. 07-video-speed.png: video player with the speed list open (1.5x selected). Caption: "Slow motion or fast forward: 0.25x to 2x"
+8. 08-favorites.png: the Favorites view with hearts on the tiles. Caption: "Favorites: one key, all your best shots in one place"
+9. 09-on-this-day.png: the "On this day" banner above the gallery. Caption: "On this day: photos from this date in earlier years"
+10. 10-slideshow.png: a slideshow running with its control bar. Caption: "Slideshow: full screen, with fades, for the TV"
 
 ## Trailer
 
@@ -191,7 +201,7 @@ The Store takes one trailer: the `.mp4` plus a thumbnail image.
 1. Pricing and availability: Free, all markets, visibility Public. No trial, no sale pricing.
 2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
 3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
-4. Packages: upload `dist\InstantGallery_0.2.1_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
-5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the seven screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
+4. Packages: upload `dist\InstantGallery_0.3.0_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
+5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the ten screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
 6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
 7. Review everything and press Submit to the Store.

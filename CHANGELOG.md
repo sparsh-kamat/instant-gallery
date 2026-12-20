@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-20
+
 ### Added
 - Slideshow: a Slideshow button in the gallery header (starts from the first item of the view you are looking at) and in the viewer (starts from the photo on screen; also F5). It runs full screen on black, fades from one photo to the next, and plays videos to the end before moving on. Move the mouse for a small control bar: previous, pause, next, 3 / 5 / 10 / 20 seconds per photo, shuffle and exit. Space pauses, Left / Right step, Esc leaves. The screen stays on while it runs, and the interval and shuffle choice are remembered.
 - Timeline scrubber: on a long library, a strip of year labels appears along the right edge of the grid. Click or drag it to jump straight to a month (the month is shown next to the pointer while you drag); a marker shows where you are as you scroll. It works in every view that shows the timeline.
@@ -62,6 +64,7 @@ First public release.
 - SQLite index for instant startup, with background rescan.
 - Settings page with an About section that includes the Slint attribution.
 
+[0.3.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.0
 [0.2.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.1
 [0.2.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.0
 [0.1.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.1.0
