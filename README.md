@@ -24,7 +24,7 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 - **Folder tree.** Scans your Pictures and Videos folders by default; add any other folder. Every subfolder shows up in the sidebar with its own count.
 - **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
 - **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.
-- **Viewer.** Full-window viewer with keyboard navigation, zoom up to 800% at full resolution, drag to pan, open file location, and delete to the Recycle Bin.
+- **Viewer.** Full-window viewer with keyboard navigation, zoom up to 800% at full resolution, drag to pan with a zoom navigator in the corner, open file location, and delete to the Recycle Bin.
 - **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, loop, full screen, and controls that hide automatically. Plays what Windows can play.
 - **Looks like Windows 11.** Mica backdrop, dark and light themes.
 - **Instant start.** A SQLite index means the gallery opens immediately on later launches; a background rescan picks up changes.

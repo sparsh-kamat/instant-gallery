@@ -435,6 +435,26 @@ export component Viewer inherits Rectangle {
     pure function prev-step(s: float) -> float {
         s > 4.002 ? 4 : s > 3.002 ? 3 : s > 2.002 ? 2 : s > 1.502 ? 1.5 : s > 1.002 ? 1 : s > 0.672 ? 0.67 : s > 0.502 ? 0.5 : s > 0.332 ? 0.33 : s > 0.252 ? 0.25 : 0
     }
+    // ---- Zoom navigator geometry ----------------------------------------
+    // Box for the whole photo, 180 px on its long side.
+    property <length> nav-w: root.nw >= root.nh ? 180px : max(40px, 180px * root.nw / root.nh);
+    property <length> nav-h: root.nw >= root.nh ? max(40px, 180px * root.nh / root.nw) : 180px;
+    // The shown photo (same maths as the Image below), relative to the area.
+    property <length> shown-w: root.nw * root.zs / root.dpi * 1px;
+    property <length> shown-h: root.nh * root.zs / root.dpi * 1px;
+    property <length> img-x: (root.aw - root.shown-w) / 2 + clamp(root.cx, -root.limit-x(root.zs), root.limit-x(root.zs));
+    property <length> img-y: (root.ah - root.shown-h) / 2 + clamp(root.cy, -root.limit-y(root.zs), root.limit-y(root.zs));
+    // The part of the photo inside the area, as fractions 0..1.
+    property <float> vx0: clamp(-root.img-x / root.shown-w, 0, 1);
+    property <float> vx1: clamp((root.aw - root.img-x) / root.shown-w, 0, 1);
+    property <float> vy0: clamp(-root.img-y / root.shown-h, 0, 1);
+    property <float> vy1: clamp((root.ah - root.img-y) / root.shown-h, 0, 1);
+    // Centre the view on a point of the photo given as fractions.
+    function nav-to(fx: float, fy: float) {
+        root.tcx = (0.5 - clamp(fx, 0, 1)) * root.nw * root.tz / root.dpi * 1px;
+        root.tcy = (0.5 - clamp(fy, 0, 1)) * root.nh * root.tz / root.dpi * 1px;
+        root.clamp-pan();
+    }
     function clamp-pan() {
         root.tcx = clamp(root.tcx, -root.limit-x(root.tz), root.limit-x(root.tz));
         root.tcy = clamp(root.tcy, -root.limit-y(root.tz), root.limit-y(root.tz));
@@ -561,7 +581,7 @@ export component Viewer inherits Rectangle {
     }
 
     animate zs, cx, cy {
-        duration: root.snap || hover-area.pressed ? 0ms : 120ms;
+        duration: root.snap || hover-area.pressed || nav-ta.pressed ? 0ms : 120ms;
         easing: ease-out;
     }
 
@@ -891,6 +911,93 @@ export component Viewer inherits Rectangle {
                     vertical-alignment: center;
                     overflow: elide;
                 }
+            }
+        }
+
+        // Zoom navigator: the whole photo with the part on screen outlined.
+        // Drawn from the same scale/offset (zs, cx, cy) that place the photo.
+        Rectangle {
+            width: root.nav-w;
+            height: root.nav-h;
+            x: root.aw - self.width - 16px;
+            y: root.bar-height + root.ah - self.height - 16px;
+            border-radius: 8px;
+            background: #000000;
+            border-width: 1px;
+            border-color: #ffffff40;
+            drop-shadow-blur: 16px;
+            drop-shadow-offset-y: 4px;
+            drop-shadow-color: #00000099;
+            clip: true;
+            opacity: root.zoomed && root.open && !root.is-video ? 1 : 0;
+            visible: self.opacity > 0.01;
+            animate opacity { duration: 150ms; easing: ease-out; }
+            accessible-role: AccessibleRole.image;
+            accessible-label: "Zoom navigator";
+
+            Image {
+                width: parent.width;
+                height: parent.height;
+                source: root.image;
+                image-fit: contain;
+            }
+
+            // Dim everything outside the visible part.
+            Rectangle {
+                x: 0;
+                y: 0;
+                width: parent.width;
+                height: root.vy0 * parent.height;
+                background: #00000099;
+            }
+
+            Rectangle {
+                x: 0;
+                y: root.vy1 * parent.height;
+                width: parent.width;
+                height: parent.height - self.y;
+                background: #00000099;
+            }
+
+            Rectangle {
+                x: 0;
+                y: root.vy0 * parent.height;
+                width: root.vx0 * parent.width;
+                height: (root.vy1 - root.vy0) * parent.height;
+                background: #00000099;
+            }
+
+            Rectangle {
+                x: root.vx1 * parent.width;
+                y: root.vy0 * parent.height;
+                width: parent.width - self.x;
+                height: (root.vy1 - root.vy0) * parent.height;
+                background: #00000099;
+            }
+
+            Rectangle {
+                x: root.vx0 * parent.width;
+                y: root.vy0 * parent.height;
+                width: (root.vx1 - root.vx0) * parent.width;
+                height: (root.vy1 - root.vy0) * parent.height;
+                border-width: 1.5px;
+                border-color: #ffffff;
+            }
+
+            nav-ta := TouchArea {
+                enabled: root.zoomed;
+                mouse-cursor: MouseCursor.pointer;
+                pointer-event(e) => {
+                    if e.button == PointerEventButton.left && e.kind == PointerEventKind.down {
+                        root.nav-to(self.mouse-x / self.width, self.mouse-y / self.height);
+                    }
+                }
+                moved => {
+                    if self.pressed {
+                        root.nav-to(self.mouse-x / self.width, self.mouse-y / self.height);
+                    }
+                }
+                scroll-event(e) => { accept }
             }
         }
 
