@@ -150,6 +150,107 @@ pub fn layout_rows(sections: &[Section], columns: usize) -> Vec<Row> {
     out
 }
 
+// ---------------------------------------------------------------------------
+// On this day
+
+/// Does a photo taken on `date` belong to "On this day" for `today`?
+/// Same month and day in an earlier year; never the current (or a later)
+/// year. On 28 February of a year without a 29 February, 29 February
+/// photos of earlier years are included too, so that day is not skipped.
+pub fn is_on_this_day(date: NaiveDate, today: NaiveDate) -> bool {
+    if date.year() >= today.year() {
+        return false;
+    }
+    let same_day = date.month() == today.month() && date.day() == today.day();
+    let leap_day_catch_up = today.month() == 2
+        && today.day() == 28
+        && !is_leap_year(today.year())
+        && date.month() == 2
+        && date.day() == 29;
+    same_day || leap_day_catch_up
+}
+
+fn is_leap_year(year: i32) -> bool {
+    NaiveDate::from_ymd_opt(year, 2, 29).is_some()
+}
+
+/// Items from `today`'s month and day in earlier years, one section per year
+/// (newest year first), each newest first, titled like "2023 · 3 years ago".
+/// Section items index into `items`. The date is the one the timeline uses
+/// (`key`, in `tz`).
+pub fn on_this_day<Tz: TimeZone>(items: &[MediaItem], key: SortKey, today: NaiveDate, tz: &Tz) -> Vec<Section> {
+    // Local dates differ from UTC dates by at most a day, so only items whose
+    // UTC month and day are near today's get the (slower) time zone conversion.
+    let target = day_of_leap_year(today.month(), today.day());
+    let mut hits: Vec<(i32, i64, usize)> = Vec::new();
+    for (i, it) in items.iter().enumerate() {
+        let t = it.sort_time(key);
+        let Some(utc) = chrono::DateTime::from_timestamp(t, 0) else { continue };
+        let u = utc.date_naive();
+        let diff = (day_of_leap_year(u.month(), u.day()) - target).abs();
+        if diff > 2 && diff < 364 {
+            continue;
+        }
+        let local = match tz.timestamp_opt(t, 0) {
+            LocalResult::Single(d) | LocalResult::Ambiguous(d, _) => d.date_naive(),
+            LocalResult::None => continue,
+        };
+        if is_on_this_day(local, today) {
+            hits.push((local.year(), t, i));
+        }
+    }
+    hits.sort_unstable_by(|a, b| {
+        b.0.cmp(&a.0).then_with(|| b.1.cmp(&a.1)).then_with(|| items[a.2].path.cmp(&items[b.2].path))
+    });
+    let mut sections: Vec<Section> = Vec::new();
+    let mut current = None;
+    for (year, _, i) in hits {
+        if current != Some(year) {
+            current = Some(year);
+            sections.push(Section { title: year_title(year, today.year()), items: Vec::new() });
+        }
+        sections.last_mut().expect("pushed above").items.push(i);
+    }
+    sections
+}
+
+/// The banner sentence for [`on_this_day`] sections, e.g.
+/// "4 photos from 2022 and 2019". Years are read from the section titles.
+pub fn on_this_day_summary(sections: &[Section], items: &[MediaItem]) -> String {
+    let count: usize = sections.iter().map(|s| s.items.len()).sum();
+    let all_photos = sections.iter().flat_map(|s| &s.items).all(|&i| items.get(i).is_some_and(|it| it.kind == crate::MediaKind::Photo));
+    let noun = match (all_photos, count) {
+        (true, 1) => "photo",
+        (true, _) => "photos",
+        (false, 1) => "item",
+        (false, _) => "items",
+    };
+    let years: Vec<&str> = sections.iter().filter_map(|s| s.title.split(' ').next()).collect();
+    let from = match years.as_slice() {
+        [] => String::new(),
+        [a] => (*a).to_string(),
+        [a, b] => format!("{a} and {b}"),
+        [a, b, c] => format!("{a}, {b} and {c}"),
+        [a, b, rest @ ..] => format!("{a}, {b} and {} more years", rest.len()),
+    };
+    format!("{count} {noun} from {from}")
+}
+
+/// "2023 · 3 years ago".
+pub fn year_title(year: i32, this_year: i32) -> String {
+    let ago = this_year - year;
+    if ago == 1 {
+        format!("{year} \u{00B7} 1 year ago")
+    } else {
+        format!("{year} \u{00B7} {ago} years ago")
+    }
+}
+
+/// Zero-based day number inside a leap year, so 29 February has a place.
+fn day_of_leap_year(month: u32, day: u32) -> i32 {
+    NaiveDate::from_ymd_opt(2000, month, day).map_or(0, |d| d.ordinal0() as i32)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -165,6 +266,7 @@ mod tests {
             size: 1,
             modified,
             created: modified,
+            favorite: false,
             meta: Metadata { taken, ..Metadata::default() },
         }
     }
@@ -271,6 +373,94 @@ mod tests {
         assert_eq!(layout_rows(&sections[..1], 0), one);
         let wide = layout_rows(&sections[..1], 100);
         assert_eq!(wide[1], Row::Tiles { section: 0, start: 0, len: 8 });
+    }
+
+    fn date(y: i32, m: u32, d: u32) -> NaiveDate {
+        NaiveDate::from_ymd_opt(y, m, d).unwrap()
+    }
+
+    #[test]
+    fn on_this_day_matches_earlier_years_only() {
+        let today = date(2026, 3, 17);
+        assert!(is_on_this_day(date(2025, 3, 17), today));
+        assert!(is_on_this_day(date(2010, 3, 17), today));
+        assert!(!is_on_this_day(date(2026, 3, 17), today), "never the current year");
+        assert!(!is_on_this_day(date(2027, 3, 17), today), "never a later year");
+        assert!(!is_on_this_day(date(2025, 3, 18), today));
+        assert!(!is_on_this_day(date(2025, 4, 17), today));
+    }
+
+    #[test]
+    fn on_this_day_leap_day() {
+        // 28 Feb in a normal year also shows 29 Feb photos.
+        let normal = date(2027, 2, 28);
+        assert!(is_on_this_day(date(2024, 2, 28), normal));
+        assert!(is_on_this_day(date(2024, 2, 29), normal));
+        assert!(!is_on_this_day(date(2024, 3, 1), normal));
+        // 28 Feb in a leap year does not: 29 Feb is tomorrow.
+        let leap = date(2028, 2, 28);
+        assert!(!is_on_this_day(date(2024, 2, 29), leap));
+        assert!(is_on_this_day(date(2024, 2, 28), leap));
+        // 29 Feb itself matches earlier 29 Febs only.
+        assert!(is_on_this_day(date(2024, 2, 29), date(2028, 2, 29)));
+        assert!(!is_on_this_day(date(2024, 2, 28), date(2028, 2, 29)));
+    }
+
+    #[test]
+    fn on_this_day_groups_by_year_newest_first() {
+        let mut items = vec![
+            item(1, "C:\\p\\a.jpg", MediaKind::Photo, Some(ts(2023, 3, 17, 9)), 0),
+            item(2, "C:\\p\\b.jpg", MediaKind::Photo, Some(ts(2019, 3, 17, 12)), 0),
+            item(3, "C:\\p\\c.jpg", MediaKind::Video, Some(ts(2023, 3, 17, 15)), 0),
+            item(4, "C:\\p\\d.jpg", MediaKind::Photo, Some(ts(2026, 3, 17, 12)), 0), // this year
+            item(5, "C:\\p\\e.jpg", MediaKind::Photo, Some(ts(2023, 3, 18, 12)), 0),
+            item(6, "C:\\p\\f.jpg", MediaKind::Photo, None, ts(2022, 3, 17, 12)), // falls back to created/modified
+        ];
+        items[5].created = ts(2022, 3, 17, 12);
+        let sections = on_this_day(&items, SortKey::Taken, date(2026, 3, 17), &Utc);
+        let got: Vec<(&str, Vec<usize>)> = sections.iter().map(|s| (s.title.as_str(), s.items.clone())).collect();
+        assert_eq!(
+            got,
+            vec![
+                ("2023 \u{00B7} 3 years ago", vec![2, 0]),
+                ("2022 \u{00B7} 4 years ago", vec![5]),
+                ("2019 \u{00B7} 7 years ago", vec![1]),
+            ]
+        );
+        assert_eq!(year_title(2025, 2026), "2025 \u{00B7} 1 year ago");
+    }
+
+    #[test]
+    fn on_this_day_uses_the_local_date() {
+        // 23:30 UTC on 16 March is already 17 March at UTC+2.
+        let items = vec![item(1, "a", MediaKind::Photo, Some(ts(2024, 3, 16, 23) + 1800), 0)];
+        let east = FixedOffset::east_opt(2 * 3600).unwrap();
+        assert_eq!(on_this_day(&items, SortKey::Taken, date(2026, 3, 17), &east).len(), 1);
+        assert!(on_this_day(&items, SortKey::Taken, date(2026, 3, 17), &Utc).is_empty());
+        assert!(on_this_day(&items, SortKey::Taken, date(2026, 3, 16), &east).is_empty());
+    }
+
+    #[test]
+    fn on_this_day_wraps_around_new_year() {
+        let items = vec![item(1, "a", MediaKind::Photo, Some(ts(2020, 12, 31, 12)), 0)];
+        assert_eq!(on_this_day(&items, SortKey::Taken, date(2026, 12, 31), &Utc).len(), 1);
+        let items = vec![item(1, "a", MediaKind::Photo, Some(ts(2020, 1, 1, 12)), 0)];
+        assert_eq!(on_this_day(&items, SortKey::Taken, date(2026, 1, 1), &Utc).len(), 1);
+    }
+
+    #[test]
+    fn summary_sentence() {
+        let items: Vec<_> = (0..6).map(|i| item(i, &format!("p{i}"), MediaKind::Photo, Some(ts(2020, 3, 17, 12)), 0)).collect();
+        let sec = |y: &str, v: Vec<usize>| Section { title: format!("{y} \u{00B7} x"), items: v };
+        assert_eq!(on_this_day_summary(&[sec("2022", vec![0])], &items), "1 photo from 2022");
+        assert_eq!(on_this_day_summary(&[sec("2022", vec![0, 1, 2]), sec("2019", vec![3])], &items), "4 photos from 2022 and 2019");
+        assert_eq!(
+            on_this_day_summary(&[sec("2022", vec![0]), sec("2021", vec![1]), sec("2019", vec![2]), sec("2015", vec![3])], &items),
+            "4 photos from 2022, 2021 and 2 more years"
+        );
+        let mut mixed = items;
+        mixed[1].kind = MediaKind::Video;
+        assert_eq!(on_this_day_summary(&[sec("2022", vec![0, 1])], &mixed), "2 items from 2022");
     }
 
     #[test]

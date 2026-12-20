@@ -34,6 +34,8 @@ pub mod keys {
     pub const MUTED: &str = "muted";
     pub const LOOP: &str = "loop";
     pub const SHUFFLE: &str = "shuffle";
+    /// The day (YYYY-MM-DD) the user hid the "On this day" banner.
+    pub const OTD_DISMISSED: &str = "otd_dismissed";
 }
 
 /// What the app knows before the first event arrives.
@@ -64,7 +66,7 @@ impl Backend {
         match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
-                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE]
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::FOLDERS_EXPANDED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED]
                 {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {
@@ -118,6 +120,13 @@ impl Backend {
         match self {
             Backend::Real { library, .. } => library.forget(path),
             Backend::Mock { library, .. } => library.forget(path),
+        }
+    }
+
+    pub fn set_favorite(&self, path: PathBuf, favorite: bool) {
+        match self {
+            Backend::Real { library, .. } => library.set_favorite(path, favorite),
+            Backend::Mock { library, .. } => library.set_favorite(path, favorite),
         }
     }
 

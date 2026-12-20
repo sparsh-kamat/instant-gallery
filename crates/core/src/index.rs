@@ -14,9 +14,9 @@ use crate::scan::FileEntry;
 use crate::{MediaItem, MediaKind, Metadata};
 
 /// Current schema version, stored in `PRAGMA user_version`.
-const SCHEMA_VERSION: i32 = 2;
+const SCHEMA_VERSION: i32 = 3;
 
-const SELECT_ALL: &str = "SELECT id, path, kind, size, modified, created, taken, width, height, duration_ms FROM media";
+const SELECT_ALL: &str = "SELECT id, path, kind, size, modified, created, taken, width, height, duration_ms, favorite FROM media";
 
 const UPSERT: &str = "INSERT INTO media (path, kind, size, modified, created, taken, width, height, duration_ms)
      VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
@@ -24,7 +24,7 @@ const UPSERT: &str = "INSERT INTO media (path, kind, size, modified, created, ta
          kind = excluded.kind, size = excluded.size, modified = excluded.modified,
          created = excluded.created, taken = excluded.taken, width = excluded.width,
          height = excluded.height, duration_ms = excluded.duration_ms
-     RETURNING id";
+     RETURNING id, favorite";
 
 /// The on-disk index. Not `Sync`; owned by the library thread.
 pub struct Index {
@@ -114,6 +114,7 @@ impl Index {
                 size: size.max(0) as u64,
                 modified: r.get(4)?,
                 created: r.get(5)?,
+                favorite: r.get::<_, i64>(10)? != 0,
                 meta: Metadata {
                     taken: r.get(6)?,
                     width: r.get(7)?,
@@ -138,7 +139,7 @@ impl Index {
             let mut stmt = tx.prepare_cached(UPSERT)?;
             for (e, m) in entries {
                 let path = e.path.to_string_lossy();
-                let id: i64 = stmt.query_row(
+                let (id, favorite): (i64, i64) = stmt.query_row(
                     params![
                         path.as_ref(),
                         kind_to_sql(e.kind),
@@ -150,7 +151,7 @@ impl Index {
                         m.height,
                         m.duration_ms.map(clamp_u64),
                     ],
-                    |r| r.get(0),
+                    |r| Ok((r.get(0)?, r.get(1)?)),
                 )?;
                 out.push(MediaItem {
                     id,
@@ -159,6 +160,7 @@ impl Index {
                     size: e.size,
                     modified: e.modified,
                     created: e.created,
+                    favorite: favorite != 0,
                     meta: *m,
                 });
             }
@@ -180,6 +182,14 @@ impl Index {
             }
         }
         tx.commit()?;
+        Ok(())
+    }
+
+    /// Set or clear the favorite flag of `path`. Unknown paths are ignored.
+    /// Rescans never touch the flag (see `UPSERT`).
+    pub fn set_favorite(&mut self, path: &Path, favorite: bool) -> Result<()> {
+        let mut stmt = self.conn.prepare_cached("UPDATE media SET favorite = ?2 WHERE path = ?1")?;
+        stmt.execute(params![path.to_string_lossy().as_ref(), favorite as i64])?;
         Ok(())
     }
 
@@ -272,7 +282,16 @@ fn migrate(conn: &Connection) -> rusqlite::Result<()> {
              COMMIT;",
         )?;
     }
-    // Future migrations: `if version < 3 { ... PRAGMA user_version = 3; }`
+    if version < 3 {
+        // Version 3: favorites. Every row and id stays; nothing is a favorite yet.
+        conn.execute_batch(
+            "BEGIN;
+             ALTER TABLE media ADD COLUMN favorite INTEGER NOT NULL DEFAULT 0;
+             PRAGMA user_version = 3;
+             COMMIT;",
+        )?;
+    }
+    // Future migrations: `if version < 4 { ... PRAGMA user_version = 4; }`
     Ok(())
 }
 
@@ -413,6 +432,72 @@ mod tests {
         // Still unique by path.
         let same = ix.upsert(&[(entry("a.jpg", MediaKind::Photo, 2, 20), Metadata::default())]).unwrap();
         assert_eq!(same[0].id, 7);
+    }
+
+    /// A version 2 database keeps its rows and ids when upgraded to 3, and
+    /// nothing is a favorite afterwards.
+    #[test]
+    fn upgrades_a_version_2_database() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        {
+            let conn = Connection::open(&db).unwrap();
+            conn.execute_batch(
+                "CREATE TABLE media (
+                     id INTEGER PRIMARY KEY AUTOINCREMENT, path TEXT NOT NULL UNIQUE, kind INTEGER NOT NULL,
+                     size INTEGER NOT NULL, modified INTEGER NOT NULL, created INTEGER NOT NULL,
+                     taken INTEGER, width INTEGER, height INTEGER, duration_ms INTEGER);
+                 CREATE TABLE settings (key TEXT PRIMARY KEY NOT NULL, value TEXT NOT NULL) WITHOUT ROWID;
+                 INSERT INTO media (id, path, kind, size, modified, created) VALUES (7, 'a.jpg', 0, 1, 10, 0);
+                 INSERT INTO media (id, path, kind, size, modified, created) VALUES (9, 'b.mp4', 1, 2, 11, 0);
+                 INSERT INTO settings VALUES ('sort', 'modified');
+                 PRAGMA user_version = 2;",
+            )
+            .unwrap();
+        }
+        let mut ix = Index::open(&db).unwrap();
+        let items = ix.load_all().unwrap();
+        let rows: Vec<(i64, String, bool)> =
+            items.iter().map(|i| (i.id, i.path.to_string_lossy().into_owned(), i.favorite)).collect();
+        assert_eq!(rows, vec![(7, "a.jpg".into(), false), (9, "b.mp4".into(), false)]);
+        assert_eq!(ix.get_setting("sort").unwrap().as_deref(), Some("modified"));
+        let version: i32 = ix.conn.query_row("PRAGMA user_version", [], |r| r.get(0)).unwrap();
+        assert_eq!(version, SCHEMA_VERSION);
+        ix.set_favorite(Path::new("b.mp4"), true).unwrap();
+        assert!(ix.load_all().unwrap().iter().any(|i| i.id == 9 && i.favorite));
+    }
+
+    #[test]
+    fn favorite_persists_across_reopen() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let mut ix = Index::open(&db).unwrap();
+        ix.upsert(&[
+            (entry("a.jpg", MediaKind::Photo, 1, 10), meta(5)),
+            (entry("b.jpg", MediaKind::Photo, 1, 10), meta(6)),
+        ])
+        .unwrap();
+        ix.set_favorite(Path::new("a.jpg"), true).unwrap();
+        ix.set_favorite(Path::new("missing.jpg"), true).unwrap(); // ignored
+        drop(ix);
+        let mut ix = Index::open(&db).unwrap();
+        let fav = |ix: &Index| -> Vec<bool> { ix.load_all().unwrap().iter().map(|i| i.favorite).collect() };
+        assert_eq!(fav(&ix), vec![true, false]);
+        ix.set_favorite(Path::new("a.jpg"), false).unwrap();
+        assert_eq!(fav(&ix), vec![false, false]);
+    }
+
+    #[test]
+    fn upsert_keeps_the_favorite_flag() {
+        let mut ix = Index::open_in_memory().unwrap();
+        ix.upsert(&[(entry("a.jpg", MediaKind::Photo, 1, 10), meta(5))]).unwrap();
+        ix.set_favorite(Path::new("a.jpg"), true).unwrap();
+        // The file changed on disk and was rescanned.
+        let again = ix.upsert(&[(entry("a.jpg", MediaKind::Photo, 99, 20), meta(7))]).unwrap();
+        assert!(again[0].favorite, "the upsert result carries the flag");
+        let all = ix.load_all().unwrap();
+        assert_eq!(all[0].size, 99);
+        assert!(all[0].favorite);
     }
 
     #[test]

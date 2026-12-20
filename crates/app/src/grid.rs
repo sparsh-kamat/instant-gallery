@@ -383,7 +383,32 @@ impl GridModel {
             cloud: failed && gallery_win::is_cloud_placeholder(&item.path),
             placeholder: util::placeholder_color(item.id, dark),
             is_video: item.kind == MediaKind::Video,
+            favorite: item.favorite,
             duration: item.meta.duration_ms.map(util::duration).unwrap_or_default().into(),
+        }
+    }
+
+    /// Mark an item as a favorite (or not) in place: the heart on its tile
+    /// changes, nothing is re-laid out.
+    pub fn set_favorite(&self, id: i64, favorite: bool) {
+        let (model, col) = {
+            let mut st = self.st.borrow_mut();
+            let Some(&flat) = st.id_to_flat.get(&id) else { return };
+            let Some(&index) = st.flat.get(flat) else { return };
+            if let Some(item) = Arc::make_mut(&mut st.items).get_mut(index) {
+                item.favorite = favorite;
+            }
+            let Some(&row) = st.flat_row.get(flat) else { return };
+            let Some(model) = st.tile_models.get(&row).cloned() else { return };
+            let first = match st.rows.get(row) {
+                Some(Row::Tiles { section, start, .. }) => st.section_start.get(*section).copied().unwrap_or(0) + start,
+                _ => return,
+            };
+            (model, flat - first)
+        };
+        if let Some(mut tile) = model.row_data(col) {
+            tile.favorite = favorite;
+            model.set_row_data(col, tile);
         }
     }
 
@@ -591,6 +616,7 @@ mod tests {
             size: 0,
             modified: 0,
             created: 0,
+            favorite: false,
             meta: Default::default(),
         }
     }

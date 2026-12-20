@@ -47,12 +47,19 @@ export component AppWindow inherits Window {
     in property <string> count-all: "0";
     in property <string> count-photos: "0";
     in property <string> count-videos: "0";
+    in property <string> count-favorites: "0";
+    in property <string> count-otd;
     in property <[FolderEntry]> folders;
     in property <[FolderEntry]> roots;
     in property <string> view-title: "All";
     in property <string> view-subtitle;
     in property <bool> view-empty;
     in property <string> view-empty-text;
+    in property <string> view-empty-body;
+    // "On this day" banner above the All view.
+    in property <bool> otd-visible;
+    in property <string> otd-text;
+    in property <[image]> otd-thumbs;
     in property <bool> scanning;
     in property <string> scan-text;
     in property <float> scan-progress: -1;
@@ -83,6 +90,8 @@ export component AppWindow inherits Window {
     in property <bool> viewer-loading;
     in property <bool> viewer-has-prev;
     in property <bool> viewer-has-next;
+    in property <bool> viewer-favorite;
+    in property <bool> viewer-can-favorite;
 
     // --- callbacks to Rust ---------------------------------------------------
     callback nav-select(int);
@@ -105,6 +114,10 @@ export component AppWindow inherits Window {
     callback viewer-reveal;
     callback viewer-delete;
     callback viewer-play;
+    callback viewer-favorite-toggle;
+    callback toggle-favorite-focused;
+    callback otd-open;
+    callback otd-dismiss;
     callback dismiss-error;
     callback open-with-add;
     callback open-with-remove;
@@ -153,6 +166,10 @@ export component AppWindow inherits Window {
                 // Esc leaves full screen first, then closes the viewer.
                 if e.text == Key.Escape && Video.fullscreen {
                     Video.toggle-fullscreen();
+                    return accept;
+                }
+                if (e.text == "h" || e.text == "H") && !e.modifiers.control && !e.modifiers.alt {
+                    root.viewer-favorite-toggle();
                     return accept;
                 }
                 if root.viewer-is-video && !e.modifiers.control && !e.modifiers.alt {
@@ -286,6 +303,8 @@ export component AppWindow inherits Window {
                 root.grid-nav(7, gallery.page-rows);
             } else if e.text == Key.Return || e.text == Key.Space {
                 root.grid-nav(8, gallery.page-rows);
+            } else if (e.text == "h" || e.text == "H") && !e.modifiers.control && !e.modifiers.alt {
+                root.toggle-favorite-focused();
             } else if e.text == Key.Escape {
                 root.show-focus = false;
             } else {
@@ -312,6 +331,8 @@ export component AppWindow inherits Window {
                 count-all: root.count-all;
                 count-photos: root.count-photos;
                 count-videos: root.count-videos;
+                count-favorites: root.count-favorites;
+                count-otd: root.count-otd;
                 folders: root.folders;
                 select(i) => {
                     root.nav-select(i);
@@ -494,6 +515,94 @@ export component AppWindow inherits Window {
                             }
                         }
 
+                        // "On this day" banner (All view only; the grid below keeps its own scrolling)
+                        if root.otd-visible && root.selected-nav == 0 && !root.settings-open && root.library-state == 1 && !root.view-empty : Rectangle {
+                            height: 64px;
+                            Rectangle {
+                                x: 24px;
+                                y: 2px;
+                                width: parent.width - 24px - 16px - 2px;
+                                height: 56px;
+                                border-radius: 8px;
+                                background: banner-ta.has-hover ? Theme.subtle-selected : Theme.subtle-hover;
+                                border-width: 1px;
+                                border-color: Theme.divider;
+                                animate background { duration: 83ms; }
+                                accessible-role: button;
+                                accessible-label: root.otd-text;
+                                accessible-action-default => { root.otd-open(); }
+
+                                banner-ta := TouchArea {
+                                    mouse-cursor: pointer;
+                                    clicked => {
+                                        root.otd-open();
+                                        keys.focus();
+                                    }
+                                }
+
+                                HorizontalLayout {
+                                    padding-left: 8px;
+                                    padding-right: 6px;
+                                    spacing: 12px;
+                                    HorizontalLayout {
+                                        spacing: 4px;
+                                        alignment: center;
+                                        for img in root.otd-thumbs : VerticalLayout {
+                                            alignment: center;
+                                            Rectangle {
+                                                width: 40px;
+                                                height: 40px;
+                                                border-radius: 4px;
+                                                clip: true;
+                                                background: Theme.subtle-selected;
+                                                Image {
+                                                    width: parent.width;
+                                                    height: parent.height;
+                                                    source: img;
+                                                    image-fit: cover;
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        horizontal-stretch: 1;
+                                        spacing: 1px;
+                                        Text {
+                                            text: root.otd-text;
+                                            font-size: 14px;
+                                            font-weight: 600;
+                                            color: Theme.text;
+                                            overflow: elide;
+                                        }
+
+                                        Text {
+                                            text: "Open to see them";
+                                            font-size: 12px;
+                                            color: Theme.text-tertiary;
+                                            overflow: elide;
+                                        }
+                                    }
+
+                                    VerticalLayout {
+                                        alignment: center;
+                                        IconButton {
+                                            width: 32px;
+                                            height: 32px;
+                                            glyph: "\u{E711}";
+                                            glyph-size: 12px;
+                                            label: "Hide until tomorrow";
+                                            clicked => {
+                                                root.otd-dismiss();
+                                                keys.focus();
+                                            }
+                                        }
+                                    }
+                                }
+                            }
+                        }
+
                         // Main area
                         Rectangle {
                             vertical-stretch: 1;
@@ -534,10 +643,10 @@ export component AppWindow inherits Window {
                             }
 
                             if !root.settings-open && root.library-state == 1 && root.view-empty : EmptyState {
-                                glyph: root.selected-nav == 2 ? "\u{E714}" : "\u{EB9F}";
+                                glyph: root.selected-nav == 2 ? "\u{E714}" : root.selected-nav == 3 ? "\u{E006}" : root.selected-nav == 4 ? "\u{E787}" : "\u{EB9F}";
                                 title: root.view-empty-text;
-                                body: root.selected-nav >= 10 ? "When this folder has photos or videos, they show up here." : "Photos and videos you add to your folders show up here automatically.";
-                                show-button: root.selected-nav >= 10;
+                                body: root.view-empty-body;
+                                show-button: root.selected-nav >= 10 && root.selected-nav < 99;
                                 add-folder => { root.add-folder(); }
                             }
 
@@ -633,6 +742,9 @@ export component AppWindow inherits Window {
             loading: root.viewer-loading;
             has-prev: root.viewer-has-prev;
             has-next: root.viewer-has-next;
+            favorite: root.viewer-favorite;
+            can-favorite: root.viewer-can-favorite;
+            toggle-favorite => { root.viewer-favorite-toggle(); }
             close => {
                 root.viewer-close();
                 keys.focus();

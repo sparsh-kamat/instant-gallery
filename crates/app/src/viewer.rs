@@ -198,6 +198,8 @@ impl App {
         ui.set_viewer_has_prev(flat > 0);
         ui.set_viewer_has_next(flat + 1 < n || (video && self.shuffle_on()));
         ui.set_viewer_error("".into());
+        ui.set_viewer_favorite(item.favorite);
+        ui.set_viewer_can_favorite(item.id > 0);
         ui.set_focused_flat(flat as i32);
 
         let (full, new_item) = {
@@ -327,8 +329,14 @@ impl App {
             v.clear();
             v.flat
         };
+        // Favorites removed while the viewer was open leave the view now.
+        let removed = self.favs_dirty.get();
+        if removed {
+            self.regroup(true);
+        }
         if let Some(ui) = self.ui.upgrade() {
             ui.set_viewer_open(false);
+            let flat = if removed { ui.get_focused_flat().max(0) as usize } else { flat };
             ui.set_focused_flat(flat as i32);
             if let Some(row) = self.grid.row_of_flat(flat) {
                 ui.invoke_ensure_row(row as i32);
@@ -407,7 +415,7 @@ impl App {
         self.decoder.submit_first(DecodeJob { id: item.id, path: item.path.clone(), video: false, detail: true, width: w, height: h });
     }
 
-    fn current_item(&self) -> Option<MediaItem> {
+    pub(crate) fn current_item(&self) -> Option<MediaItem> {
         let v = self.viewer.borrow();
         if !v.open {
             return None;

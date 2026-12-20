@@ -188,6 +188,7 @@ mod tests {
             size: 1,
             modified: 0,
             created: 0,
+            favorite: false,
             meta: Metadata::default(),
         }
     }

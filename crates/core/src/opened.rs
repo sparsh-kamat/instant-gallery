@@ -42,6 +42,7 @@ fn to_item(entry: FileEntry, provider: &dyn MetadataProvider) -> MediaItem {
         size: entry.size,
         modified: entry.modified,
         created: entry.created,
+        favorite: false,
         meta,
     }
 }

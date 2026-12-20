@@ -108,6 +108,7 @@ enum Command {
     Rescan,
     SetRoots(Vec<PathBuf>),
     Forget(PathBuf),
+    SetFavorite(PathBuf, bool),
     GetSetting(String, Sender<Option<String>>),
     SetSetting(String, String),
     Shutdown,
@@ -171,6 +172,12 @@ impl LibraryHandle {
     /// Forget a file the app just deleted, then send `Items`.
     pub fn forget(&self, path: PathBuf) {
         self.send(Command::Forget(path));
+    }
+
+    /// Mark or unmark a file as a favorite (fire and forget). No `Items` event
+    /// follows: the caller already knows, and later `Items` carry the flag.
+    pub fn set_favorite(&self, path: PathBuf, favorite: bool) {
+        self.send(Command::SetFavorite(path, favorite));
     }
 
     /// Read a setting from the index (blocking round trip to the library thread).
@@ -378,6 +385,16 @@ impl Worker {
                     self.forgotten.insert(path);
                 }
                 self.emit_items();
+            }
+            Command::SetFavorite(path, favorite) => {
+                match self.index.set_favorite(&path, favorite) {
+                    Ok(()) => {
+                        if let Some(it) = self.items.get_mut(&path) {
+                            it.favorite = favorite;
+                        }
+                    }
+                    Err(e) => self.emit(LibraryEvent::Error(format!("Could not save the favorite: {e:#}"))),
+                }
             }
             Command::GetSetting(key, reply) => {
                 let value = self.index.get_setting(&key).unwrap_or_else(|e| {
@@ -797,6 +814,33 @@ mod tests {
         let events = h.until_finished();
         assert_eq!(events.len(), 1, "{events:?}");
         assert_eq!(h.handle().get_setting("sort").as_deref(), Some("modified"));
+    }
+
+    #[test]
+    fn favorites_survive_a_rescan_and_a_restart() {
+        let media = tempfile::tempdir().unwrap();
+        let data = tempfile::tempdir().unwrap();
+        let db = data.path().join("library.db");
+        let root = media.path().join("pics");
+        touch(&root.join("a.jpg"), 1);
+        touch(&root.join("b.jpg"), 1);
+
+        let h = Harness::start(&db, vec![root.clone()], Arc::new(NoMetadata));
+        h.expect_items();
+        h.until_finished();
+        h.handle().set_favorite(root.join("a.jpg"), true);
+        // The file changes on disk and is read again: the flag stays.
+        touch(&root.join("a.jpg"), 50);
+        h.handle().rescan();
+        let items = last_items(&h.until_finished()).unwrap();
+        let fav: Vec<(bool, u64)> = items.iter().filter(|i| i.path.ends_with("a.jpg")).map(|i| (i.favorite, i.size)).collect();
+        assert_eq!(fav, vec![(true, 50)]);
+        assert!(!items.iter().find(|i| i.path.ends_with("b.jpg")).unwrap().favorite);
+        drop(h);
+
+        let h = Harness::start(&db, vec![root.clone()], Arc::new(NoMetadata));
+        let cached = h.expect_items();
+        assert!(cached.iter().find(|i| i.path.ends_with("a.jpg")).unwrap().favorite);
     }
 
     #[test]

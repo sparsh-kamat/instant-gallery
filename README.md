@@ -21,6 +21,8 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 ## Features
 
 - **One timeline.** Photos and videos are grouped by month and mixed together. Filter by All, Photos or Videos.
+- **Favorites.** Heart any photo or video; the Favorites view collects them in the same timeline.
+- **On this day.** Photos from today's date in earlier years, grouped by year, with a banner on the All view that you can hide until tomorrow.
 - **Folder tree.** Scans your Pictures and Videos folders by default; add any other folder. Every subfolder shows up in the sidebar with its own count.
 - **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
 - **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.
@@ -45,8 +47,10 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 | Anywhere | + / - | Larger / smaller tiles |
 | Gallery | Arrows, PgUp, PgDn, Home, End | Move selection |
 | Gallery | Enter or Space | Open |
+| Gallery | H | Add / remove favorite (selected tile) |
 | Viewer | Left / Right (also PgUp, PgDn) | Previous / next item |
 | Viewer | Home / End | First / last item |
+| Viewer | H | Add / remove favorite (the heart button does the same) |
 | Viewer | Delete | Move to Recycle Bin |
 | Viewer | Esc or Backspace | Close |
 | Video | Space, Enter or K | Play / pause |

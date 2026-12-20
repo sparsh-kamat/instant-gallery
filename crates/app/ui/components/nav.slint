@@ -241,6 +241,8 @@ export component NavPane inherits Rectangle {
     in property <string> count-all;
     in property <string> count-photos;
     in property <string> count-videos;
+    in property <string> count-favorites;
+    in property <string> count-otd;
     in property <[FolderEntry]> folders;
     callback select(int);
     callback add-folder;
@@ -322,6 +324,34 @@ export component NavPane inherits Rectangle {
             clicked => { root.select(2); }
             show-tip(y) => {
                 root.tip-text = "Videos";
+                root.tip-y = y;
+            }
+            hide-tip => { root.tip-text = ""; }
+        }
+
+        NavItem {
+            glyph: "\u{E006}";
+            label: "Favorites";
+            badge: root.count-favorites;
+            selected: root.selected == 3;
+            collapsed: root.collapsed;
+            clicked => { root.select(3); }
+            show-tip(y) => {
+                root.tip-text = "Favorites";
+                root.tip-y = y;
+            }
+            hide-tip => { root.tip-text = ""; }
+        }
+
+        NavItem {
+            glyph: "\u{E787}";
+            label: "On this day";
+            badge: root.count-otd;
+            selected: root.selected == 4;
+            collapsed: root.collapsed;
+            clicked => { root.select(4); }
+            show-tip(y) => {
+                root.tip-text = "On this day";
                 root.tip-y = y;
             }
             hide-tip => { root.tip-text = ""; }

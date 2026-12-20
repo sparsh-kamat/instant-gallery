@@ -424,10 +424,13 @@ export component Viewer inherits Rectangle {
     in property <bool> loading;
     in property <bool> has-prev;
     in property <bool> has-next;
+    in property <bool> favorite;
+    in property <bool> can-favorite;
     callback close;
     callback step(int);
     callback reveal;
     callback delete-confirmed;
+    callback toggle-favorite;
     // Open the file in the default app (secondary action for videos).
     callback play;
 
@@ -1214,6 +1217,19 @@ export component Viewer inherits Rectangle {
                                 enabled: root.tz < root.max-z * 0.999;
                                 clicked => { root.zoom-in(); }
                             }
+                        }
+                    }
+
+                    if root.can-favorite : VerticalLayout {
+                        alignment: center;
+                        // E00B = HeartFill, E006 = Heart (outline)
+                        IconButton {
+                            glyph: root.favorite ? "\u{E00B}" : "\u{E006}";
+                            label: root.favorite ? "Remove from favorites (H)" : "Add to favorites (H)";
+                            foreground: root.favorite ? Theme.accent : white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            clicked => { root.toggle-favorite(); }
                         }
                     }
 

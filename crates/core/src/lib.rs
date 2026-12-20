@@ -74,6 +74,8 @@ pub struct MediaItem {
     pub modified: i64,
     /// File system created time.
     pub created: i64,
+    /// Marked as a favorite (the heart). Kept across rescans.
+    pub favorite: bool,
     pub meta: Metadata,
 }
 

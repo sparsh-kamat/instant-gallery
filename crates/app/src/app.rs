@@ -12,6 +12,7 @@ use std::thread;
 
 use gallery_core::folders::{self, FolderNode};
 use gallery_core::library::{decode_roots, encode_roots, LibraryEvent};
+use gallery_core::timeline::{self, Section};
 use gallery_core::{Filter, MediaItem, MediaKind, SortKey};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
 
@@ -56,6 +57,10 @@ pub enum View {
     All,
     Photos,
     Videos,
+    /// Items marked with the heart.
+    Favorites,
+    /// Photos from today's date in earlier years.
+    OnThisDay,
     /// A root or any subfolder, by path (includes everything beneath it).
     Folder(PathBuf),
     /// The folder of a file opened from File Explorer: only the files
@@ -67,6 +72,8 @@ pub enum View {
 pub const NAV_ALL: i32 = 0;
 pub const NAV_PHOTOS: i32 = 1;
 pub const NAV_VIDEOS: i32 = 2;
+pub const NAV_FAVORITES: i32 = 3;
+pub const NAV_ON_THIS_DAY: i32 = 4;
 pub const NAV_FOLDER_BASE: i32 = 10;
 pub const NAV_SETTINGS: i32 = 99;
 /// `selected-nav` while the opened-folder view is showing (no sidebar item).
@@ -110,7 +117,24 @@ pub struct App {
     top_row: Cell<usize>,
     scanning: Cell<bool>,
     got_items: Cell<bool>,
+    /// A favorite was removed in the Favorites view while the viewer was open;
+    /// the view is rebuilt when the viewer closes.
+    pub(crate) favs_dirty: Cell<bool>,
+    /// "On this day" sections for the current items (indices into `all_items`).
+    otd: RefCell<Vec<Section>>,
+    /// Day (ISO date) the banner was hidden.
+    otd_dismissed: RefCell<String>,
+    /// Item ids whose thumbnails the banner shows.
+    banner_ids: RefCell<Vec<i64>>,
     hwnd: isize,
+}
+
+/// Today's date. `IG_TODAY=YYYY-MM-DD` overrides it (to try "On this day").
+fn today() -> chrono::NaiveDate {
+    std::env::var("IG_TODAY")
+        .ok()
+        .and_then(|v| chrono::NaiveDate::parse_from_str(v.trim(), "%Y-%m-%d").ok())
+        .unwrap_or_else(|| chrono::Local::now().date_naive())
 }
 
 impl App {
@@ -147,6 +171,10 @@ impl App {
             top_row: Cell::new(0),
             scanning: Cell::new(true),
             got_items: Cell::new(false),
+            favs_dirty: Cell::new(false),
+            otd: RefCell::new(Vec::new()),
+            otd_dismissed: RefCell::new(String::new()),
+            banner_ids: RefCell::new(Vec::new()),
             hwnd,
         })
     }
@@ -175,6 +203,7 @@ impl App {
         self.columns.set(columns);
         self.grid.relayout(columns, &|s, c| self.backend.layout_rows(s, c));
         self.load_video_prefs(&startup.settings);
+        *self.otd_dismissed.borrow_mut() = s.get(keys::OTD_DISMISSED).cloned().unwrap_or_default();
         *self.roots.borrow_mut() = startup.roots;
         if let Some(v) = s.get(keys::FOLDERS_EXPANDED) {
             *self.expanded.borrow_mut() = decode_roots(v).into_iter().collect();
@@ -236,6 +265,9 @@ impl App {
                 let bytes = buffer.width() as usize * buffer.height() as usize * 4;
                 let img = Image::from_rgba8(buffer);
                 self.grid.on_thumbnail(id, Some((img.clone(), bytes)));
+                if self.banner_ids.borrow().contains(&id) {
+                    self.refresh_banner_thumbs();
+                }
                 // The viewer shows the thumbnail while the full image loads.
                 let show_in_viewer = {
                     let v = self.viewer.borrow();
@@ -287,6 +319,7 @@ impl App {
         ui.set_count_all(util::thousands(items.len()).into());
         ui.set_count_photos(util::thousands(items.len() - videos).into());
         ui.set_count_videos(util::thousands(videos).into());
+        self.refresh_otd();
         *self.tree.borrow_mut() = folders::build_tree(&self.roots.borrow(), &items);
         // The selected folder may be gone (root removed, nothing left beneath it).
         let gone = match &*self.view.borrow() {
@@ -297,6 +330,124 @@ impl App {
             self.select_nav(NAV_ALL);
         }
         self.refresh_folder_rows();
+    }
+
+    /// Favorites count, "On this day" matches and the banner.
+    fn refresh_otd(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let items = self.all_items.borrow().clone();
+        let favorites = items.iter().filter(|i| i.favorite).count();
+        let sections = timeline::on_this_day(&items, self.sort.get(), today(), &chrono::Local);
+        let matches: usize = sections.iter().map(|s| s.items.len()).sum();
+        ui.set_count_favorites(util::thousands(favorites).into());
+        ui.set_count_otd(if matches > 0 { util::thousands(matches) } else { String::new() }.into());
+        *self.otd.borrow_mut() = sections;
+        self.refresh_banner();
+    }
+
+    fn refresh_favorite_count(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            let n = self.all_items.borrow().iter().filter(|i| i.favorite).count();
+            ui.set_count_favorites(util::thousands(n).into());
+        }
+    }
+
+    /// The "On this day" banner above the All view: text, and thumbnails of the first few.
+    fn refresh_banner(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let sections = self.otd.borrow();
+        let hidden = *self.otd_dismissed.borrow() == today().to_string();
+        let show = !sections.is_empty() && !hidden;
+        ui.set_otd_visible(show);
+        if !show {
+            self.banner_ids.borrow_mut().clear();
+            return;
+        }
+        let items = self.all_items.borrow();
+        ui.set_otd_text(format!("On this day \u{00B7} {}", timeline::on_this_day_summary(&sections, &items)).into());
+        let ids: Vec<i64> = sections.iter().flat_map(|s| &s.items).take(4).filter_map(|&i| items.get(i)).map(|it| it.id).collect();
+        drop(items);
+        drop(sections);
+        *self.banner_ids.borrow_mut() = ids;
+        self.refresh_banner_thumbs();
+    }
+
+    /// Fill the banner's thumbnails from the cache; request the missing ones.
+    fn refresh_banner_thumbs(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let ids = self.banner_ids.borrow().clone();
+        let all = self.all_items.borrow().clone();
+        let mut images = Vec::with_capacity(ids.len());
+        for id in ids {
+            let mut thumbs = self.thumbs.borrow_mut();
+            if let Some(img) = thumbs.get(id) {
+                images.push(img);
+                continue;
+            }
+            images.push(Image::default());
+            if thumbs.needs_request(id) {
+                if let Some(item) = all.iter().find(|i| i.id == id) {
+                    let want = thumbs.want;
+                    thumbs.pending.insert(id, want);
+                    drop(thumbs);
+                    self.backend.request_thumbnail(id, &item.path);
+                }
+            }
+        }
+        ui.set_otd_thumbs(ModelRc::new(VecModel::from(images)));
+    }
+
+    /// The banner's close button: hide it until tomorrow.
+    pub fn dismiss_otd(&self) {
+        let day = today().to_string();
+        self.backend.set_setting(keys::OTD_DISMISSED, &day);
+        *self.otd_dismissed.borrow_mut() = day;
+        self.refresh_banner();
+    }
+
+    /// Toggle the heart of the tile at `flat` (grid key).
+    pub fn toggle_favorite_focused(&self) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        if !ui.get_show_focus() {
+            return;
+        }
+        if let Some(item) = usize::try_from(ui.get_focused_flat()).ok().and_then(|f| self.grid.item_at(f)) {
+            self.set_favorite(&item, !item.favorite);
+        }
+    }
+
+    /// Toggle the heart of the item in the viewer.
+    pub fn viewer_favorite(&self) {
+        if let Some(item) = self.current_item() {
+            self.set_favorite(&item, !item.favorite);
+        }
+    }
+
+    /// Mark or unmark `item` as a favorite everywhere: library, lists, tile, viewer.
+    fn set_favorite(&self, item: &MediaItem, favorite: bool) {
+        if item.id <= 0 || item.favorite == favorite {
+            return; // files opened from Explorer are not in the library
+        }
+        self.backend.set_favorite(item.path.clone(), favorite);
+        if let Some(it) = Arc::make_mut(&mut *self.all_items.borrow_mut()).iter_mut().find(|i| i.id == item.id) {
+            it.favorite = favorite;
+        }
+        self.grid.set_favorite(item.id, favorite);
+        self.refresh_favorite_count();
+        if let Some(ui) = self.ui.upgrade() {
+            if self.viewer.borrow().open && self.viewer.borrow().id == item.id {
+                ui.set_viewer_favorite(favorite);
+            }
+        }
+        // Unfavoriting inside Favorites removes the item from the view; with the
+        // viewer open that waits until it closes, so the picture stays put.
+        if !favorite && *self.view.borrow() == View::Favorites {
+            if self.viewer_is_open() {
+                self.favs_dirty.set(true);
+            } else {
+                self.regroup(true);
+            }
+        }
     }
 
     /// Push the visible tree rows (and the plain root list for Settings) to the UI.
@@ -337,9 +488,10 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let all = self.all_items.borrow().clone();
         let (items, filter) = match &*self.view.borrow() {
-            View::All => (all, Filter::All),
+            View::All | View::OnThisDay => (all, Filter::All),
             View::Photos => (all, Filter::Photos),
             View::Videos => (all, Filter::Videos),
+            View::Favorites => (Arc::new(all.iter().filter(|it| it.favorite).cloned().collect()), Filter::All),
             View::Folder(dir) => (Arc::new(all.iter().filter(|it| it.path.starts_with(dir)).cloned().collect()), Filter::All),
             View::Opened(_) => (self.opened.borrow().items.clone(), Filter::All),
         };
@@ -353,7 +505,12 @@ impl App {
             .map(|it| it.id);
 
         let started = std::time::Instant::now();
-        let sections = self.backend.group_by_month(&items, self.sort.get(), filter);
+        let sections = if matches!(&*self.view.borrow(), View::OnThisDay) {
+            timeline::on_this_day(&items, self.sort.get(), today(), &chrono::Local)
+        } else {
+            self.backend.group_by_month(&items, self.sort.get(), filter)
+        };
+        self.favs_dirty.set(false);
         self.grid.set_content(items, sections, &|s, c| self.backend.layout_rows(s, c));
         ui.invoke_reset_top();
         log::debug!("regrouped {} items in {:?}", self.grid.len(), started.elapsed());
@@ -407,6 +564,8 @@ impl App {
             View::All => ("All".to_string(), if n == 1 { "item" } else { "items" }),
             View::Photos => ("Photos".to_string(), if n == 1 { "photo" } else { "photos" }),
             View::Videos => ("Videos".to_string(), if n == 1 { "video" } else { "videos" }),
+            View::Favorites => ("Favorites".to_string(), if n == 1 { "item" } else { "items" }),
+            View::OnThisDay => ("On this day".to_string(), if n == 1 { "item" } else { "items" }),
             View::Folder(p) | View::Opened(p) => (util::folder_name(p), if n == 1 { "item" } else { "items" }),
         };
         let count = format!("{} {noun}", util::thousands(n));
@@ -429,9 +588,18 @@ impl App {
             View::Photos => "No photos here yet",
             View::Videos => "No videos here yet",
             View::Folder(_) | View::Opened(_) => "Nothing in this folder yet",
+            View::Favorites => "No favorites yet",
+            View::OnThisDay => "Nothing from this day in earlier years",
             View::All => "Nothing here yet",
         };
         ui.set_view_empty_text(empty_text.into());
+        let empty_body = match &*self.view.borrow() {
+            View::Favorites => "Open a photo or video and click the heart, or press H, and it shows up here.",
+            View::OnThisDay => "Check back tomorrow.",
+            View::Folder(_) | View::Opened(_) => "When this folder has photos or videos, they show up here.",
+            _ => "Photos and videos you add to your folders show up here automatically.",
+        };
+        ui.set_view_empty_body(empty_body.into());
     }
 
     fn update_sticky(&self) {
@@ -467,6 +635,8 @@ impl App {
                 View::All => (NAV_ALL, View::All),
                 View::Photos => (NAV_PHOTOS, View::Photos),
                 View::Videos => (NAV_VIDEOS, View::Videos),
+                View::Favorites => (NAV_FAVORITES, View::Favorites),
+                View::OnThisDay => (NAV_ON_THIS_DAY, View::OnThisDay),
                 View::Folder(p) => (NAV_FOLDER_BASE, View::Folder(p)),
                 View::Opened(p) => (NAV_OPENED, View::Opened(p)),
             },
@@ -478,6 +648,8 @@ impl App {
             NAV_ALL => (id, View::All),
             NAV_PHOTOS => (id, View::Photos),
             NAV_VIDEOS => (id, View::Videos),
+            NAV_FAVORITES => (id, View::Favorites),
+            NAV_ON_THIS_DAY => (id, View::OnThisDay),
             _ => return,
         };
         self.show_view(&ui, id, view);
@@ -521,6 +693,7 @@ impl App {
             self.regroup(false);
             self.refresh_folder_rows();
         }
+        self.refresh_banner_thumbs();
         if to_library {
             self.start_pending_scan();
         }
@@ -566,6 +739,7 @@ impl App {
         }
         self.sort.set(sort);
         self.backend.set_setting(keys::SORT, if sort == SortKey::Modified { "modified" } else { "taken" });
+        self.refresh_otd();
         self.backend.clear_pending_thumbnails();
         self.thumbs.borrow_mut().pending.clear(); // in-flight results still arrive
         self.regroup(false);
@@ -820,6 +994,10 @@ pub fn wire(ui: &AppWindow) {
     ui.on_viewer_reveal(|| with_app(|a| a.viewer_reveal()));
     ui.on_viewer_delete(|| with_app(|a| a.viewer_delete()));
     ui.on_viewer_play(|| with_app(|a| a.viewer_play()));
+    ui.on_viewer_favorite_toggle(|| with_app(|a| a.viewer_favorite()));
+    ui.on_toggle_favorite_focused(|| with_app(|a| a.toggle_favorite_focused()));
+    ui.on_otd_open(|| with_app(|a| a.select_nav(NAV_ON_THIS_DAY)));
+    ui.on_otd_dismiss(|| with_app(|a| a.dismiss_otd()));
     ui.on_dismiss_error(|| with_app(|a| a.dismiss_error()));
     ui.on_open_with_add(|| with_app(|a| a.open_with_add()));
     ui.on_open_with_remove(|| with_app(|a| a.open_with_remove()));

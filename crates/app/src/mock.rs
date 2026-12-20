@@ -106,6 +106,7 @@ fn generate(count: usize, roots: &[PathBuf], first_id: i64, seed: u64) -> Vec<Me
                 size: 500_000 + mix64(h ^ 3) % 9_000_000,
                 modified: if edited_later { t + edit_delay } else { t },
                 created: t,
+            favorite: false,
                 meta: Metadata {
                     taken: (!mix64(h ^ 0x77).is_multiple_of(10)).then_some(t),
                     width: Some(w),
@@ -231,6 +232,14 @@ impl MockLibrary {
         }
         if let Some(items) = self.snapshot() {
             (self.sink)(LibraryEvent::Items(items));
+        }
+    }
+
+    pub fn set_favorite(&self, path: PathBuf, favorite: bool) {
+        if let Ok(mut st) = self.state.lock() {
+            if let Some(it) = st.items.iter_mut().find(|it| it.path == path) {
+                it.favorite = favorite;
+            }
         }
     }
 

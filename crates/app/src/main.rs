@@ -7,7 +7,8 @@
 //! real library. Other switches: `--dark` / `--light`, `IG_MOCK_COUNT=50000`,
 //! `IG_MICA=0` (solid background), `IG_DB=path\to\library.db`.
 //! Dev aids: `IG_START_PAGE=settings|photos|videos`, `IG_OPEN_VIDEO=1`
-//! (open the first video in the viewer), `IG_MOCK_VIDEO_ERROR=1`.
+//! (open the first video in the viewer), `IG_MOCK_VIDEO_ERROR=1`,
+//! `IG_TODAY=YYYY-MM-DD` (pretend it is that day, to try "On this day").
 //!
 //! `instant-gallery.exe <photo or video>` opens that file in the viewer, with
 //! the other files of its folder one arrow key away (File Explorer "Open with").
