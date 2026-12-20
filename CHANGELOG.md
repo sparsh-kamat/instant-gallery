@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.1] - 2026-12-20
+
 ### Added
 - A Windows installer (`InstantGallery-vX.Y.Z-setup.exe`): installs for your account without admin rights and adds Instant Gallery to Open with and Default apps automatically.
 
@@ -71,6 +73,7 @@ First public release.
 - SQLite index for instant startup, with background rescan.
 - Settings page with an About section that includes the Slint attribution.
 
+[0.3.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.0
 [0.2.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.1
 [0.2.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.0
