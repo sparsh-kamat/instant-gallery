@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- The folder tree in the sidebar starts collapsed every time the app opens, instead of restoring every folder you ever expanded.
+
 ## [0.3.0] - 2026-12-20
 
 ### Added
@@ -33,7 +36,7 @@ All notable changes to this project are documented here. The format follows
 ## [0.2.0] - 2026-12-18
 
 ### Added
-- Folder tree in the sidebar: every folder that holds photos or videos, to any depth, with per-folder counts. One click opens and expands a folder; the expanded state is remembered.
+- Folder tree in the sidebar: every folder that holds photos or videos, to any depth, with per-folder counts. One click opens and expands a folder.
 - Photo zoom and pan in the viewer: Ctrl+wheel, +/- keys or the toolbar zoom control (up to 800%), double-click to switch between fit and 100%, drag to pan. Zooming in loads the full-resolution photo.
 - Grid zoom with Ctrl+wheel and clickable zoom buttons.
 - Confirmation before removing a folder (your files are never touched).

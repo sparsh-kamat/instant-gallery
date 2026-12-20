@@ -11,7 +11,7 @@ use std::sync::Arc;
 use std::thread;
 
 use gallery_core::folders::{self, FolderNode};
-use gallery_core::library::{decode_roots, encode_roots, LibraryEvent};
+use gallery_core::library::LibraryEvent;
 use gallery_core::timeline::{self, Section};
 use gallery_core::{Filter, MediaItem, MediaKind, SortKey};
 use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecModel};
@@ -115,7 +115,8 @@ pub struct App {
     pending_scan: Cell<bool>,
     /// Folder tree built from the items; rebuilt whenever they change.
     tree: RefCell<Vec<FolderNode>>,
-    /// Folders the user has expanded in the sidebar (persisted).
+    /// Folders the user has expanded in the sidebar. Not saved: every launch
+    /// starts with the tree collapsed.
     expanded: RefCell<HashSet<PathBuf>>,
     sort: Cell<SortKey>,
     columns: Cell<usize>,
@@ -219,9 +220,6 @@ impl App {
         self.load_slide_prefs(&startup.settings);
         *self.otd_dismissed.borrow_mut() = s.get(keys::OTD_DISMISSED).cloned().unwrap_or_default();
         *self.roots.borrow_mut() = startup.roots;
-        if let Some(v) = s.get(keys::FOLDERS_EXPANDED) {
-            *self.expanded.borrow_mut() = decode_roots(v).into_iter().collect();
-        }
         self.scanning.set(!startup.scan_deferred);
         self.pending_scan.set(startup.scan_deferred);
         self.refresh_counts();
@@ -736,9 +734,6 @@ impl App {
             if !ex.remove(&path) {
                 ex.insert(path);
             }
-            let mut list: Vec<PathBuf> = ex.iter().cloned().collect();
-            list.sort();
-            self.backend.set_setting(keys::FOLDERS_EXPANDED, &encode_roots(&list));
         }
         self.refresh_folder_rows();
     }
