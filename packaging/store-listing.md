@@ -22,7 +22,7 @@ Open Photos on its own on Windows 11 today and you get a viewer with no gallery.
 Open it and everything is in a single timeline, grouped by month, with photos and videos mixed together. Filter by All, Photos or Videos. Your Pictures and Videos folders are scanned by default, and you can add any other folder.
 
 A FOLDER TREE THAT MATCHES YOUR DISK
-Every folder that contains photos or videos appears in the sidebar, to any depth, each with its own count. One click opens a folder and expands it, and the app remembers what you had expanded. A breadcrumb under the title shows where you are in nested folders.
+Every folder that contains photos or videos appears in the sidebar, to any depth, each with its own count. One click opens a folder and expands it. The tree starts collapsed every time the app opens. A breadcrumb under the title shows where you are in nested folders.
 
 INSTANT START
 Instant Gallery keeps a small local index, so your library appears immediately on later launches while a background rescan picks up new and changed files. Thumbnails come from the Windows thumbnail cache, the same one File Explorer uses, so they are quick and consistent.
@@ -34,7 +34,7 @@ OPEN FROM FILE EXPLORER
 Choose Instant Gallery in Open with, or set it as the default app for photos and videos in Windows Settings. Double-clicking a photo or video opens it straight in the viewer, and the arrow keys step through the other photos and videos in the same folder.
 
 VIEWER WITH REAL ZOOM
-Open any photo in a full-window viewer. Move between items with the keyboard, zoom up to 800 percent with Ctrl plus the mouse wheel, the plus and minus keys or the zoom control, drag to pan, and double-click to switch between fit and 100 percent. When you zoom in, the full-resolution photo is loaded so detail stays sharp. You can also open the file location in File Explorer or delete to the Recycle Bin.
+Open any photo in its own viewer window, so closing it never closes the gallery. Move between items with the keyboard, zoom up to 800 percent with Ctrl plus the mouse wheel, the plus and minus keys or the zoom control, drag to pan, and double-click to switch between fit and 100 percent. When you zoom in, the full-resolution photo is loaded so detail stays sharp. You can also open the file location in File Explorer or delete to the Recycle Bin.
 
 VIDEO PLAYBACK BUILT IN
 Play videos right in the app using Windows Media Foundation with hardware decoding. Seek bar, volume, loop, full screen and controls that hide automatically. It plays the formats Windows can play, and keyboard shortcuts cover play and pause, skipping and volume.
@@ -42,7 +42,7 @@ Play videos right in the app using Windows Media Foundation with hardware decodi
 MADE FOR WINDOWS
 Mica backdrop, light and dark themes, and a layout that adapts to small windows. Tile size is adjustable, with Ctrl plus the mouse wheel or the zoom buttons. Sort by date taken or date modified.
 
-OPEN SOURCE
+PUBLIC SOURCE CODE
 Instant Gallery is free, and its source code is public under the MIT + No Claude License (MITNC-1.0). You can read the code, report issues and contribute at https://github.com/sparsh-kamat/instant-gallery
 
 Instant Gallery is an independent project by Skamat Applications.
@@ -64,7 +64,7 @@ Full-screen slideshow with fades, plays videos too
 No account, no sign-in, no cloud service required
 No telemetry, no analytics, no network requests
 Zoom up to 800% at full resolution, drag to pan, double-click to fit or 100%
-Full-window viewer with keyboard navigation
+Viewer in its own window, with keyboard navigation
 Open photos and videos straight from File Explorer, then browse the rest of the folder with the arrow keys
 Built-in video player with hardware decoding, seek, volume, loop and full screen
 Thumbnails from the Windows shell cache, same as File Explorer
@@ -93,7 +93,7 @@ picture viewer
 Version 0.3.2
 - Licensed under the MIT + No Claude License (MITNC-1.0).
 
-Version 0.3.1
+Versions 0.3.0 and 0.3.1
 - Photos and videos open in their own window, so closing a photo never closes the gallery.
 - The folder tree starts collapsed when the app opens.
 - Favorites: press H to heart a photo or video, then open Favorites in the sidebar.
