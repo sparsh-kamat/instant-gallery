@@ -6,6 +6,8 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.3.2] - 2026-12-20
+
 ### Changed
 - License: Instant Gallery is now released under the MIT + No Claude License (MITNC-1.0), the MIT terms for everyone except Anthropic, PBC and its products and AI models. Releases up to and including 0.3.1 remain under the MIT License.
 
@@ -76,6 +78,7 @@ First public release.
 - SQLite index for instant startup, with background rescan.
 - Settings page with an About section that includes the Slint attribution.
 
+[0.3.2]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.2
 [0.3.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.0
 [0.2.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.2.1
