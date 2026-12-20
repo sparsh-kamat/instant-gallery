@@ -32,7 +32,7 @@ no account, no cloud, no web view.
 | Cache | SQLite (`rusqlite`, bundled) | Second launch reads the index instead of re-scanning |
 | Video playback | In-app via Media Foundation (hardware decoding) | Plays whatever Windows can decode |
 | Phone import | Windows Portable Devices API (M3) | Same API the old Photos import used |
-| License | MIT | Simple, permissive |
+| License | MITNC-1.0 (MIT + No Claude) | MIT terms for everyone except Anthropic (MIT up to 0.3.1) |
 
 ## Layout (Cargo workspace)
 ```

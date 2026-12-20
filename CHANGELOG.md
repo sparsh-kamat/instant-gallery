@@ -6,6 +6,9 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- License: Instant Gallery is now released under the MIT + No Claude License (MITNC-1.0), the MIT terms for everyone except Anthropic, PBC and its products and AI models. Releases up to and including 0.3.1 remain under the MIT License.
+
 ## [0.3.1] - 2026-12-20
 
 ### Added

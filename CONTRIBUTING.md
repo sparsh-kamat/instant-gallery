@@ -43,4 +43,4 @@ Clippy must report zero warnings before a pull request is merged.
 
 ## Licensing
 
-Instant Gallery is released under the [MIT License](LICENSE). By submitting a contribution, you agree that it is released under the same license.
+Instant Gallery is released under the [MIT + No Claude License (MITNC-1.0)](LICENSE). By submitting a contribution, you agree that it is released under the same license.

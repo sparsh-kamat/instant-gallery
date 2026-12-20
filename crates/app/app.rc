@@ -19,7 +19,7 @@ BEGIN
             VALUE "OriginalFilename", "instant-gallery.exe"
             VALUE "FileVersion", "0.3.1"
             VALUE "ProductVersion", "0.3.1"
-            VALUE "LegalCopyright", "MIT License"
+            VALUE "LegalCopyright", "Copyright (c) 2026 Sparsh Kamat. MIT + No Claude License (MITNC-1.0)"
         END
     END
     BLOCK "VarFileInfo"

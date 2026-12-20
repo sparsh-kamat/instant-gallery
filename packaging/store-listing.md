@@ -43,7 +43,7 @@ MADE FOR WINDOWS
 Mica backdrop, light and dark themes, and a layout that adapts to small windows. Tile size is adjustable, with Ctrl plus the mouse wheel or the zoom buttons. Sort by date taken or date modified.
 
 OPEN SOURCE
-Instant Gallery is free and open source under the MIT License. You can read the code, report issues and contribute at https://github.com/sparsh-kamat/instant-gallery
+Instant Gallery is free, and its source code is public under the MIT + No Claude License (MITNC-1.0). You can read the code, report issues and contribute at https://github.com/sparsh-kamat/instant-gallery
 
 Instant Gallery is an independent project by Skamat Applications.
 
@@ -72,7 +72,7 @@ OneDrive and iCloud online-only files are marked and never downloaded in the bac
 Sort by date taken or date modified, adjustable tile size
 Delete sends files to the Recycle Bin
 Mica backdrop, light and dark themes, adapts to small windows
-Free and open source under the MIT License
+Free, with public source code (MITNC-1.0 license)
 ```
 
 ## Search terms (max 7, each max 30 characters)
@@ -115,13 +115,13 @@ Version 0.2.0
 ## Copyright and trademark info
 
 ```
-© 2026 Instant Gallery contributors. Released under the MIT License.
+© 2026 Sparsh Kamat. Released under the MIT + No Claude License (MITNC-1.0).
 ```
 
 ## Additional license terms
 
 ```
-Instant Gallery is open source software released under the MIT License: https://github.com/sparsh-kamat/instant-gallery/blob/main/LICENSE
+Instant Gallery is released under the MIT + No Claude License (MITNC-1.0): https://github.com/sparsh-kamat/instant-gallery/blob/main/LICENSE
 ```
 
 ## Developed by

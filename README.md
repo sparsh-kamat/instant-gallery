@@ -140,6 +140,6 @@ Release builds are not code-signed yet. How they are built, and who will approve
 
 ## License
 
-Instant Gallery is released under the [MIT License](LICENSE).
+Instant Gallery is released under the [MIT + No Claude License (MITNC-1.0)](LICENSE): the MIT terms for everyone, except that no rights are granted to Anthropic, PBC or its products and AI models (see [the-shop/mitnc](https://github.com/the-shop/mitnc)). Releases up to and including 0.3.1 were published under the MIT License and stay under it.
 
 The UI is built with [Slint](https://slint.dev), used under the Slint Royalty-free License 2.0. That license requires one of two attributions: show the `AboutSlint` widget in an About screen reachable from the application, or show the Slint badge on a public web page (preferably where the binaries are downloaded). Instant Gallery does the first: Settings has an About section containing the `AboutSlint` widget.
