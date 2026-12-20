@@ -1,0 +1,96 @@
+name: Installer
+
+on:
+  push:
+    branches: [main, "feat/**"]
+  pull_request:
+
+permissions:
+  contents: read
+
+jobs:
+  installer:
+    name: Build and test the installer (windows)
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release -p instant-gallery --locked
+
+      - name: Compile the installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) {
+            choco install innosetup -y --no-progress
+          }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          & $iscc "/DVersion=$version" packaging/installer/instant-gallery.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $setup = Get-ChildItem dist -Filter "InstantGallery-v*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "setup exe was not produced" }
+          "SETUP_EXE=$($setup.FullName)" | Out-File -FilePath $env:GITHUB_ENV -Append -Encoding utf8
+          Write-Host "Built $($setup.Name), $([math]::Round($setup.Length / 1MB, 2)) MB"
+
+      - name: Silent install, then check files and registration
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appId = '{AC9293A3-F9ED-46E5-B153-A0FB9A4932A3}'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Instant Gallery'
+          $p = Start-Process $env:SETUP_EXE -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART',"/LOG=$PWD\install.log" -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Installer exit code $($p.ExitCode)" }
+
+          function Assert($cond, $msg) { if (-not $cond) { throw "ASSERT FAILED: $msg" } else { Write-Host "ok: $msg" } }
+          Assert (Test-Path "$dir\instant-gallery.exe") 'exe installed in LOCALAPPDATA\Programs\Instant Gallery'
+          Assert (Test-Path "$dir\LICENSE") 'LICENSE installed'
+          Assert (Test-Path "$dir\unins000.exe") 'uninstaller installed'
+          $reg = Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue
+          Assert ($reg.'Instant Gallery' -eq 'Software\Instant Gallery\Capabilities') 'RegisteredApplications value'
+          Assert (Test-Path 'HKCU:\Software\Instant Gallery\Capabilities\FileAssociations') 'Capabilities key'
+          $cmd = (Get-ItemProperty 'HKCU:\Software\Classes\InstantGallery.Photo\shell\open\command').'(default)'
+          Assert ($cmd -like "*$dir\instant-gallery.exe*") "Photo open command points at the installed exe ($cmd)"
+          Assert (Test-Path 'HKCU:\Software\Classes\Applications\instant-gallery.exe\shell\open\command') 'Open with application entry'
+          Assert (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1") 'uninstall entry'
+          Assert (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Instant Gallery.lnk") 'Start menu shortcut'
+
+      - name: Silent uninstall, then check everything is gone
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $appId = '{AC9293A3-F9ED-46E5-B153-A0FB9A4932A3}'
+          $dir = Join-Path $env:LOCALAPPDATA 'Programs\Instant Gallery'
+          $p = Start-Process "$dir\unins000.exe" -ArgumentList '/VERYSILENT','/SUPPRESSMSGBOXES','/NORESTART' -Wait -PassThru
+          if ($p.ExitCode -ne 0) { throw "Uninstaller exit code $($p.ExitCode)" }
+          # The uninstaller finishes in a temporary copy of itself; give it a moment.
+          for ($i = 0; $i -lt 60 -and (Test-Path "$dir\instant-gallery.exe"); $i++) { Start-Sleep -Seconds 1 }
+
+          function Assert($cond, $msg) { if (-not $cond) { throw "ASSERT FAILED: $msg" } else { Write-Host "ok: $msg" } }
+          Assert (-not (Test-Path "$dir\instant-gallery.exe")) 'exe removed'
+          Assert (-not (Test-Path "$dir\unins000.exe")) 'uninstaller removed'
+          $reg = Get-ItemProperty 'HKCU:\Software\RegisteredApplications' -ErrorAction SilentlyContinue
+          Assert ($null -eq $reg.'Instant Gallery') 'RegisteredApplications value removed'
+          Assert (-not (Test-Path 'HKCU:\Software\Instant Gallery')) 'Capabilities key removed'
+          Assert (-not (Test-Path 'HKCU:\Software\Classes\InstantGallery.Photo')) 'Photo ProgID removed'
+          Assert (-not (Test-Path 'HKCU:\Software\Classes\InstantGallery.Video')) 'Video ProgID removed'
+          Assert (-not (Test-Path 'HKCU:\Software\Classes\Applications\instant-gallery.exe')) 'Open with application entry removed'
+          Assert (-not (Test-Path "HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\${appId}_is1")) 'uninstall entry removed'
+          Assert (-not (Test-Path "$env:APPDATA\Microsoft\Windows\Start Menu\Programs\Instant Gallery.lnk")) 'Start menu shortcut removed'
+
+      - name: Show the install log on failure
+        if: failure()
+        shell: pwsh
+        run: if (Test-Path install.log) { Get-Content install.log -Tail 80 }
+
+      - name: Upload the setup exe
+        uses: actions/upload-artifact@v4
+        with:
+          name: installer
+          path: dist/InstantGallery-v*-setup.exe
+          if-no-files-found: error

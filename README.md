@@ -80,12 +80,14 @@ Instant Gallery has no account, makes no network requests, and sends no telemetr
 
 **Recommended: [Microsoft Store](https://apps.microsoft.com/detail/9P1SVT1P1V07).** It installs in one click, updates itself, and Windows shows no security warning.
 
+**Installer:** download `InstantGallery-vX.Y.Z-setup.exe` from the [Releases page](https://github.com/sparsh-kamat/instant-gallery/releases) and run it. It installs for your account only (no admin prompt), adds Instant Gallery to the Start menu and to File Explorer's "Open with" list and Settings > Default apps, and can be removed from Settings > Apps. For a silent install use `/VERYSILENT`.
+
 **Portable:** download `InstantGallery-vX.Y.Z-windows-x64.exe` (or the zip) from the [Releases page](https://github.com/sparsh-kamat/instant-gallery/releases) and run it. Nothing is installed.
 
 Requires Windows 10 or 11, x64.
 
 - HEVC (H.265) video needs Microsoft's HEVC Video Extension from the Microsoft Store. HEIC photos need the HEIF Image Extensions.
-- The portable exe is not code-signed, so SmartScreen may show a warning the first time, until enough people have run a new version. Choose "More info", then "Run anyway". Every release exe is built from this repository by GitHub Actions; see the [code signing policy](CODE_SIGNING_POLICY.md).
+- The installer and the portable exe are not code-signed, so SmartScreen may show a warning the first time, until enough people have run a new version. Choose "More info", then "Run anyway". Every release exe is built from this repository by GitHub Actions; see the [code signing policy](CODE_SIGNING_POLICY.md).
 
 ### Uninstall
 

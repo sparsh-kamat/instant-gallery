@@ -14,6 +14,11 @@
 //! `instant-gallery.exe <photo or video>` opens that file in the viewer window
 //! (the gallery window stays hidden), with the other files of its folder one
 //! arrow key away (File Explorer "Open with").
+//!
+//! `--register-open-with` / `--unregister-open-with` add or remove the "Open
+//! with" and Settings > Default apps entries for the current user and exit
+//! (0 on success, 1 on failure) without opening a window or the library. The
+//! installer runs them.
 
 slint::include_modules!();
 
@@ -104,10 +109,48 @@ pub(crate) fn style_main_window(ui: &AppWindow, hwnd: isize, dark: bool, mock: b
     }
 }
 
+/// The windowless registration switches the installer uses.
+#[derive(Debug, PartialEq, Eq, Clone, Copy)]
+enum RegistrationCmd {
+    Register,
+    Unregister,
+}
+
+fn registration_cmd(args: &[String]) -> Option<RegistrationCmd> {
+    args.iter().find_map(|a| match a.as_str() {
+        "--register-open-with" => Some(RegistrationCmd::Register),
+        "--unregister-open-with" => Some(RegistrationCmd::Unregister),
+        _ => None,
+    })
+}
+
+/// Runs before any UI or library setup; returns the process exit code.
+fn run_registration(cmd: RegistrationCmd) -> i32 {
+    let result = match cmd {
+        RegistrationCmd::Register => std::env::current_exe()
+            .map_err(anyhow::Error::from)
+            .and_then(|exe| gallery_win::register_open_with(&exe)),
+        RegistrationCmd::Unregister => {
+            gallery_win::unregister_open_with();
+            Ok(())
+        }
+    };
+    match result {
+        Ok(()) => 0,
+        Err(e) => {
+            log::error!("{cmd:?} failed: {e:#}");
+            1
+        }
+    }
+}
+
 fn main() -> anyhow::Result<()> {
     util::mark_start();
     env_logger::Builder::from_env(env_logger::Env::default().default_filter_or("info")).init();
     let args: Vec<String> = std::env::args().skip(1).collect();
+    if let Some(cmd) = registration_cmd(&args) {
+        std::process::exit(run_registration(cmd));
+    }
     let has = |flag: &str| args.iter().any(|a| a == flag);
     let mock = has("--mock") || env_flag("IG_MOCK").unwrap_or(false);
     let target = gallery_core::opened::launch_target(&args, |p| p.is_file());
@@ -203,4 +246,22 @@ fn main() -> anyhow::Result<()> {
     ui.hide()?;
     app::uninstall();
     Ok(())
+}
+
+#[cfg(test)]
+mod cli_tests {
+    use super::*;
+
+    fn a(v: &[&str]) -> Vec<String> {
+        v.iter().map(|s| s.to_string()).collect()
+    }
+
+    #[test]
+    fn registration_flags_are_recognised() {
+        assert_eq!(registration_cmd(&a(&["--register-open-with"])), Some(RegistrationCmd::Register));
+        assert_eq!(registration_cmd(&a(&["--unregister-open-with"])), Some(RegistrationCmd::Unregister));
+        assert_eq!(registration_cmd(&a(&["--mock"])), None);
+        assert_eq!(registration_cmd(&a(&[r"C:\photos\a.jpg"])), None);
+        assert_eq!(registration_cmd(&[]), None);
+    }
 }

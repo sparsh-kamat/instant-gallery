@@ -117,15 +117,29 @@ jobs:
           path: dist/*.msix
           if-no-files-found: error
 
+      # Built from target/release/instant-gallery.exe, which is the signed exe
+      # when SignPath is on.
+      # TODO(signing): sign the setup exe here too, once SignPath covers it.
+      - name: Build the installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DVersion=${{ steps.sign_cfg.outputs.version }}" packaging/installer/instant-gallery.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+
       - name: Package
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}"
           $exe = "InstantGallery-$tag-windows-x64.exe"
           $zip = "InstantGallery-$tag-windows-x64.zip"
+          $setup = "InstantGallery-$tag-setup.exe"
           Copy-Item target/release/instant-gallery.exe $exe
+          Copy-Item "dist/InstantGallery-v${{ steps.sign_cfg.outputs.version }}-setup.exe" $setup
           Compress-Archive -Path target/release/instant-gallery.exe, LICENSE, README.md -DestinationPath $zip
-          $lines = foreach ($f in $exe, $zip) {
+          $lines = foreach ($f in $setup, $exe, $zip) {
             $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
             "$h  $(Split-Path $f -Leaf)"
           }
@@ -142,6 +156,7 @@ jobs:
         with:
           body_path: release-notes.md
           files: |
+            InstantGallery-${{ github.ref_name }}-setup.exe
             InstantGallery-${{ github.ref_name }}-windows-x64.zip
             InstantGallery-${{ github.ref_name }}-windows-x64.exe
             SHA256SUMS.txt

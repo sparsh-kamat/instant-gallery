@@ -40,6 +40,7 @@ if ($Signed) {
     $trust = "> [!NOTE]`n> This download is not code-signed, so Windows SmartScreen may say it `"protected your PC`". Choose **More info** and then **Run anyway**. Every build is made from this repository by GitHub Actions, and its checksum is listed in SHA256SUMS.txt. $policy."
 }
 $zip = "InstantGallery-$Tag-windows-x64.zip"
+$setup = "InstantGallery-$Tag-setup.exe"
 $notes = @"
 ## What's new
 
@@ -49,11 +50,12 @@ $changes
 
 **Easiest: [get Instant Gallery from the Microsoft Store](https://apps.microsoft.com/detail/9P1SVT1P1V07)**. It updates automatically and shows no security warning.
 
-Or download the portable version:
+Or download it from GitHub:
 
 | File | What it is |
 | --- | --- |
-| [**$exe**]($repo/releases/download/$Tag/$exe) | The app. No installer: download and run it. |
+| [**$setup**]($repo/releases/download/$Tag/$setup) | Installer: installs for you only, no admin needed, adds Instant Gallery to Open with and Start. |
+| [$exe]($repo/releases/download/$Tag/$exe) | Portable app. No installer: download and run it. |
 | [$zip]($repo/releases/download/$Tag/$zip) | The same app with the license and readme. |
 | [SHA256SUMS.txt]($repo/releases/download/$Tag/SHA256SUMS.txt) | Checksums to verify the downloads. |
 
