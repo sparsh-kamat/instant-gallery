@@ -17,6 +17,12 @@ export struct TileData {
     duration: string,
 }
 
+/// A year label on the timeline scrubber (frac: 0..1 down the track).
+export struct ScrubTick {
+    label: string,
+    frac: float,
+}
+
 export struct RowData {
     is-header: bool,
     title: string,
@@ -156,6 +162,15 @@ export component Gallery inherits Rectangle {
     in property <bool> show-focus;
     in property <string> sticky-title;
     in property <string> sticky-subtitle;
+    // Timeline scrubber (all computed in src/scrub.rs).
+    in property <[ScrubTick]> scrub-ticks;
+    in property <bool> scrub-visible;
+    in property <float> scrub-pos;
+    in property <string> scrub-label;
+    callback scrub-seek(float);
+    callback scrub-hover(float);
+    // Tile size or grid height changed (the scrubber's offsets depend on both).
+    callback layout-metrics(length, length);
 
     property <length> gap: 4px;
     property <length> side-pad: 24px;
@@ -176,6 +191,12 @@ export component Gallery inherits Rectangle {
 
     changed columns => {
         root.columns-changed(root.columns, root.tile-px);
+    }
+    changed tile-px => {
+        root.layout-metrics(root.tile-px, root.view-height);
+    }
+    changed view-height => {
+        root.layout-metrics(root.tile-px, root.view-height);
     }
     init => {
         root.columns-changed(root.columns, root.tile-px);
@@ -295,6 +316,101 @@ export component Gallery inherits Rectangle {
             y: parent.height - 1px;
             height: 1px;
             background: Theme.divider;
+        }
+    }
+
+    // Timeline scrubber: year labels down the right edge. Click or drag to
+    // jump; the grid's own scrollbar stays to its right.
+    if root.scrub-visible : scrubber := Rectangle {
+        property <length> pad: 8px;
+        property <bool> active: ta.has-hover || ta.pressed;
+        property <float> pointer-frac: clamp((ta.mouse-y - self.pad) / max(1px, self.height - 2 * self.pad), 0, 1);
+        property <float> shown-frac: self.active ? self.pointer-frac : clamp(root.scrub-pos, 0, 1);
+        property <length> thumb-y: self.pad + self.shown-frac * (self.height - 2 * self.pad);
+
+        x: parent.width - self.width - 14px;
+        y: 52px;
+        width: 48px;
+        height: parent.height - 52px - 12px;
+        accessible-role: slider;
+        accessible-label: "Timeline";
+
+        Rectangle {
+            background: scrubber.active ? Theme.flyout.with-alpha(0.95) : Theme.layer-solid.with-alpha(0.5);
+            border-radius: 8px;
+            border-width: 1px;
+            border-color: scrubber.active ? Theme.flyout-stroke : transparent;
+            animate background, border-color { duration: 120ms; }
+        }
+
+        for tick in root.scrub-ticks : Text {
+            x: 0;
+            width: parent.width - 20px;
+            y: scrubber.pad + tick.frac * (scrubber.height - 2 * scrubber.pad) - self.height / 2;
+            height: 16px;
+            text: tick.label;
+            font-size: 11px;
+            font-weight: scrubber.active ? 600 : 400;
+            horizontal-alignment: right;
+            vertical-alignment: center;
+            color: scrubber.active ? Theme.text-secondary : Theme.text-tertiary;
+        }
+
+        // Position marker: where the grid is now, or where the pointer is.
+        Rectangle {
+            x: parent.width - self.width - 6px;
+            y: scrubber.thumb-y - self.height / 2;
+            width: scrubber.active ? 14px : 10px;
+            height: scrubber.active ? 6px : 4px;
+            border-radius: self.height / 2;
+            background: Theme.accent;
+            animate width, height { duration: 100ms; }
+        }
+
+        ta := TouchArea {
+            mouse-cursor: pointer;
+            pointer-event(e) => {
+                if e.kind == PointerEventKind.move {
+                    if self.pressed {
+                        root.scrub-seek(scrubber.pointer-frac);
+                    } else {
+                        root.scrub-hover(scrubber.pointer-frac);
+                    }
+                } else if e.kind == PointerEventKind.down && e.button == PointerEventButton.left {
+                    root.scrub-seek(scrubber.pointer-frac);
+                }
+            }
+            scroll-event(e) => {
+                if e.modifiers.control {
+                    root.zoom-wheel(e.delta-y);
+                    return accept;
+                }
+                reject
+            }
+        }
+
+        // The month under the pointer, beside the thumb.
+        if scrubber.active && root.scrub-label != "" : Rectangle {
+            width: month.preferred-width + 28px;
+            height: 36px;
+            x: -self.width - 6px;
+            y: min(max(scrubber.thumb-y - self.height / 2, -40px), scrubber.height - self.height + 8px);
+            border-radius: 8px;
+            background: Theme.flyout;
+            border-width: 1px;
+            border-color: Theme.flyout-stroke;
+            drop-shadow-blur: 12px;
+            drop-shadow-color: #00000040;
+            drop-shadow-offset-y: 2px;
+            month := Text {
+                text: root.scrub-label;
+                font-family: Theme.display-font;
+                font-size: 15px;
+                font-weight: 600;
+                color: Theme.text;
+                vertical-alignment: center;
+                horizontal-alignment: center;
+            }
         }
     }
 }

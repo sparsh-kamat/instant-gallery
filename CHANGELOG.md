@@ -7,6 +7,7 @@ All notable changes to this project are documented here. The format follows
 ## [Unreleased]
 
 ### Added
+- Timeline scrubber: on a long library, a strip of year labels appears along the right edge of the grid. Click or drag it to jump straight to a month (the month is shown next to the pointer while you drag); a marker shows where you are as you scroll. It works in every view that shows the timeline.
 - Favorites: a heart button in the viewer (or press H) marks a photo or video as a favorite. Favorites show a small heart on their tile, and the new Favorites item in the sidebar lists them in the same timeline. In the gallery, H also toggles the selected tile. Favorites are saved in the library index and survive rescans.
 - On this day: the new sidebar item shows photos and videos taken on today's date in earlier years, grouped by year ("2023 · 3 years ago"). When there are any, a slim banner at the top of All previews them; click it to open the view, or press × to hide it until tomorrow.
 - Video playback speed: 0.25×, 0.5×, 0.75×, 1×, 1.25×, 1.5× and 2×, from a speed button in the video controls or with Shift+> / Shift+<. The speed stays while you move between videos and returns to 1× when the app restarts.

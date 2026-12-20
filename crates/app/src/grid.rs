@@ -283,6 +283,21 @@ impl GridModel {
         }
     }
 
+    /// Row index and title of every month header, and the row count (for the
+    /// timeline scrubber).
+    pub fn header_layout(&self) -> (Vec<usize>, Vec<String>, usize) {
+        let st = self.st.borrow();
+        let mut rows = Vec::new();
+        let mut titles = Vec::new();
+        for (i, r) in st.rows.iter().enumerate() {
+            if let Row::Header { title, .. } = r {
+                rows.push(i);
+                titles.push(title.clone());
+            }
+        }
+        (rows, titles, st.rows.len())
+    }
+
     pub fn is_header(&self, row: usize) -> bool {
         matches!(self.st.borrow().rows.get(row), Some(Row::Header { .. }))
     }

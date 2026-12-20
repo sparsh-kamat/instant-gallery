@@ -23,6 +23,7 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 - **One timeline.** Photos and videos are grouped by month and mixed together. Filter by All, Photos or Videos.
 - **Favorites.** Heart any photo or video; the Favorites view collects them in the same timeline.
 - **On this day.** Photos from today's date in earlier years, grouped by year, with a banner on the All view that you can hide until tomorrow.
+- **Timeline scrubber.** A strip of years down the right edge of the grid: click or drag it to jump to any month, with the month shown as you drag. It appears when the library is taller than a couple of screens.
 - **Folder tree.** Scans your Pictures and Videos folders by default; add any other folder. Every subfolder shows up in the sidebar with its own count.
 - **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
 - **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.

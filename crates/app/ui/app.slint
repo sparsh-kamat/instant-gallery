@@ -4,7 +4,7 @@ import { Theme, Icon, IconButton } from "components/theme.slint";
 import { NavPane, FolderEntry } from "components/nav.slint";
 import { ConfirmDialog } from "components/dialogs.slint";
 import { TipBubble } from "components/tip.slint";
-import { Gallery, RowData, TileData } from "components/grid.slint";
+import { Gallery, RowData, ScrubTick, TileData } from "components/grid.slint";
 import { FirstScanState, EmptyState } from "components/states.slint";
 import { Viewer, Video, Zoom } from "components/viewer.slint";
 import { SettingsPage } from "components/settings.slint";
@@ -72,6 +72,10 @@ export component AppWindow inherits Window {
     in-out property <bool> show-focus;
     in property <string> sticky-title;
     in property <string> sticky-subtitle;
+    in property <[ScrubTick]> scrub-ticks;
+    in property <bool> scrub-visible;
+    in property <float> scrub-pos;
+    in property <string> scrub-label;
     in property <string> error-text;
     /// Settings > Default app: 0 not registered, 1 registered (portable), 2 Store version.
     in property <int> default-app-mode;
@@ -108,6 +112,9 @@ export component AppWindow inherits Window {
     // 0 left, 1 right, 2 up, 3 down, 4 page up, 5 page down, 6 home, 7 end, 8 enter
     callback grid-nav(int, int);
     callback top-row-changed(int);
+    callback scrub-seek(float);
+    callback scrub-hover(float);
+    callback layout-metrics(length, length);
     callback viewer-close;
     callback viewer-step(int);
     callback viewer-jump(bool);
@@ -615,6 +622,13 @@ export component AppWindow inherits Window {
                                 show-focus: root.show-focus;
                                 sticky-title: root.sticky-title;
                                 sticky-subtitle: root.sticky-subtitle;
+                                scrub-ticks: root.scrub-ticks;
+                                scrub-visible: root.scrub-visible;
+                                scrub-pos: root.scrub-pos;
+                                scrub-label: root.scrub-label;
+                                scrub-seek(f) => { root.scrub-seek(f); }
+                                scrub-hover(f) => { root.scrub-hover(f); }
+                                layout-metrics(px, h) => { root.layout-metrics(px, h); }
                                 columns-changed(c, px) => { root.columns-changed(c, px); }
                                 zoom-wheel(d) => {
                                     // One step per wheel notch (a notch is about 120 px).

@@ -18,9 +18,10 @@ use slint::{ComponentHandle, Image, ModelRc, Rgba8Pixel, SharedPixelBuffer, VecM
 
 use crate::backend::{keys, Backend, Platform, Startup};
 use crate::grid::{GridModel, Nav, ThumbCache};
+use crate::scrub::Scrub;
 use crate::video::VideoCtl;
 use crate::viewer::{DecodeWorker, ViewerState};
-use crate::{util, AppWindow, FolderEntry, Video};
+use crate::{util, AppWindow, FolderEntry, ScrubTick, Video};
 
 thread_local! {
     static APP: RefCell<Option<Rc<App>>> = const { RefCell::new(None) };
@@ -115,6 +116,10 @@ pub struct App {
     columns: Cell<usize>,
     tile_px: Cell<f32>,
     top_row: Cell<usize>,
+    /// Timeline scrubber geometry, rebuilt on each layout change.
+    scrub: RefCell<Scrub>,
+    /// Row the scrubber last jumped to (avoids repeating the same jump).
+    scrub_row: Cell<usize>,
     scanning: Cell<bool>,
     got_items: Cell<bool>,
     /// A favorite was removed in the Favorites view while the viewer was open;
@@ -169,6 +174,8 @@ impl App {
             columns: Cell::new(1),
             tile_px: Cell::new(TILE_DEFAULT),
             top_row: Cell::new(0),
+            scrub: RefCell::new(Scrub::default()),
+            scrub_row: Cell::new(usize::MAX),
             scanning: Cell::new(true),
             got_items: Cell::new(false),
             favs_dirty: Cell::new(false),
@@ -537,6 +544,7 @@ impl App {
             ui.invoke_scroll_to_top();
         }
         self.update_sticky();
+        self.refresh_scrubber(true);
 
         // Keep the viewer on its item; if it vanished, show its neighbour.
         let (open, id, flat) = {
@@ -808,6 +816,7 @@ impl App {
             None => self.top_row.set(0),
         }
         self.update_sticky();
+        self.refresh_scrubber(true);
     }
 
     /// Scroll `row` to the top after a column change (see `columns_changed`).
@@ -816,6 +825,10 @@ impl App {
             return; // superseded by a newer relayout
         }
         let Some(ui) = self.ui.upgrade() else { return };
+        self.scroll_row_to_top(&ui, row);
+    }
+
+    fn scroll_row_to_top(&self, ui: &AppWindow, row: usize) {
         let tile_px = self.tile_px.get();
         let height = ui.get_grid_view_height();
         // Near the top the ListView's own row positions are exact.
@@ -836,6 +849,69 @@ impl App {
         if row != self.top_row.get() {
             self.top_row.set(row);
             self.update_sticky();
+            self.update_scrub_pos();
+        }
+    }
+
+    // --- timeline scrubber ---------------------------------------------------
+
+    /// Space the track leaves above/below the label area (matches grid.slint:
+    /// 52 px top, 12 px bottom, 8 px inner padding at each end).
+    const SCRUB_TRACK_PAD: f32 = 52.0 + 12.0 + 16.0;
+    /// Smallest distance between two year labels, in px.
+    const SCRUB_LABEL_GAP: f32 = 22.0;
+
+    /// Rebuild the scrubber's table after the rows changed, or just rescale
+    /// it (`rebuild == false`) after the tile size or window height changed.
+    fn refresh_scrubber(&self, rebuild: bool) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let view = ui.get_grid_view_height();
+        if rebuild {
+            self.scrub_row.set(usize::MAX);
+            let (rows, titles, total) = self.grid.header_layout();
+            *self.scrub.borrow_mut() = Scrub::new(rows, titles, total, self.tile_px.get(), view);
+        } else {
+            self.scrub.borrow_mut().set_metrics(self.tile_px.get(), view);
+        }
+        let s = self.scrub.borrow();
+        let track = (view - Self::SCRUB_TRACK_PAD).max(0.0);
+        let ticks: Vec<ScrubTick> =
+            s.ticks(track, Self::SCRUB_LABEL_GAP).into_iter().map(|t| ScrubTick { label: t.label.into(), frac: t.frac }).collect();
+        ui.set_scrub_ticks(ModelRc::new(VecModel::from(ticks)));
+        ui.set_scrub_visible(s.is_useful());
+        ui.set_scrub_pos(s.frac_of_row(self.top_row.get()));
+    }
+
+    fn update_scrub_pos(&self) {
+        if let Some(ui) = self.ui.upgrade() {
+            ui.set_scrub_pos(self.scrub.borrow().frac_of_row(self.top_row.get()));
+        }
+    }
+
+    /// The grid's tile size or height changed (window resize, zoom).
+    pub fn layout_metrics(&self, tile_px: f32, view: f32) {
+        if tile_px.is_finite() && tile_px > 0.0 && view.is_finite() {
+            self.tile_px.set(tile_px);
+            self.refresh_scrubber(false);
+        }
+    }
+
+    /// The pointer is over the track at `frac`: show the month there.
+    pub fn scrub_hover(&self, frac: f32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let title = self.scrub.borrow().title_at(frac).unwrap_or_default().to_string();
+        ui.set_scrub_label(title.into());
+    }
+
+    /// Drag or click on the track: jump the grid to `frac`.
+    pub fn scrub_seek(&self, frac: f32) {
+        let Some(ui) = self.ui.upgrade() else { return };
+        let target = self.scrub.borrow().seek(frac).map(|(row, t)| (row, t.to_string()));
+        let Some((row, title)) = target else { return };
+        ui.set_scrub_label(title.into());
+        if row != self.scrub_row.get() {
+            self.scrub_row.set(row);
+            self.scroll_row_to_top(&ui, row);
         }
     }
 
@@ -988,6 +1064,9 @@ pub fn wire(ui: &AppWindow) {
     ui.on_tile_activated(|f| with_app(|a| a.tile_activated(f)));
     ui.on_grid_nav(|code, page| with_app(|a| a.grid_nav(code, page)));
     ui.on_top_row_changed(|r| with_app(|a| a.top_row_changed(r)));
+    ui.on_scrub_seek(|f| with_app(|a| a.scrub_seek(f)));
+    ui.on_scrub_hover(|f| with_app(|a| a.scrub_hover(f)));
+    ui.on_layout_metrics(|px, h| with_app(|a| a.layout_metrics(px, h)));
     ui.on_viewer_close(|| with_app(|a| a.close_viewer()));
     ui.on_viewer_step(|d| with_app(|a| a.viewer_step(d)));
     ui.on_viewer_jump(|end| with_app(|a| a.viewer_jump(end)));

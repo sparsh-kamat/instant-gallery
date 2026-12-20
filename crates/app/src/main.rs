@@ -22,6 +22,7 @@ mod grid;
 mod mock;
 mod mock_player;
 mod opened;
+mod scrub;
 mod util;
 mod video;
 mod viewer;
