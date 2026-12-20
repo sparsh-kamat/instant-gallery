@@ -87,6 +87,13 @@ picture viewer
 ## What's new in this version (max 1,500 characters)
 
 ```
+Version 0.3.0
+- Open photos and videos straight from File Explorer (Open with).
+- Zoom navigator: a small map of the photo shows which part you are looking at.
+- Video speed from 0.25x to 2x, plus shuffle and repeat.
+- Zoom and pan for videos.
+- Fixed: a photo from a removed folder could reappear when a new file was added.
+
 Version 0.2.1
 - Sharper thumbnails: the grid now loads thumbnails at the size each tile is actually shown, so photos stay crisp at the largest tile size and on high-DPI screens. Tiles upgrade in place without flicker.
 
@@ -168,8 +175,9 @@ Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, each un
 2. 02-gallery-light.png: same, light theme. Caption: "Light and dark themes"
 3. 03-folder-goa-2026.png: a folder with its breadcrumb (Pictures > Trips > Goa 2026). Caption: "A folder tree that matches your disk"
 4. 04-viewer.png: full-window photo viewer. Caption: "A clean, full-window viewer"
-5. 05-viewer-zoom.png: zoomed in on a detailed photo. Caption: "Real zoom, up to 800 percent, at full resolution"
-6. 06-video-player.png: built-in video player with controls. Caption: "Play videos right in the app"
+5. 05-viewer-zoom.png: zoomed in on a detailed photo, with the navigator map bottom-right. Caption: "Zoom up to 800% with a navigator to find your way"
+6. 06-video-player.png: built-in video player with speed, shuffle and repeat buttons. Caption: "A video player with speed, shuffle and repeat"
+7. 07-video-speed.png: video player with the speed list open (1.5x selected). Caption: "Slow motion or fast forward: 0.25x to 2x"
 
 ## Trailer
 
@@ -184,6 +192,6 @@ The Store takes one trailer: the `.mp4` plus a thumbnail image.
 2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
 3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
 4. Packages: upload `dist\InstantGallery_0.2.1_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
-5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the six screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
+5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the seven screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
 6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
 7. Review everything and press Submit to the Store.
