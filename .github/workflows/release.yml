@@ -111,7 +111,7 @@ jobs:
       # workflow artifact for uploading to Partner Center, not a public download.
       - name: Upload MSIX for the Microsoft Store
         if: steps.msix_cfg.outputs.enabled == 'true'
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: store-msix-${{ github.ref_name }}
           path: dist/*.msix
