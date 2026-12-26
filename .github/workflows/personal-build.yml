@@ -5,7 +5,7 @@
 # Setup installer, the portable exe and zip, and SHA256SUMS — from any branch,
 # without waiting for an official release.
 
-name: Personal build
+name: Personal Build
 
 on:
   workflow_dispatch:
