@@ -40,6 +40,9 @@ windows = { version = "0.101.0", features = [
     "Win32_Graphics_Direct3D11",
     "Win32_Graphics_Dxgi",
     "Win32_Graphics_Dxgi_Common",
+    # WinRT: the lock screen image (Windows.System.UserProfile.LockScreen).
+    "Storage_Streams",
+    "System_UserProfile",
 ] }
 
 [target.'cfg(windows)'.dev-dependencies]

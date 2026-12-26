@@ -88,6 +88,9 @@ export global Zoom {
     in-out property <float> dpi: 1;
     // Bumped when another item is shown: the view snaps back to fit.
     in-out property <int> reset-token;
+    // The configured mouse-wheel action: true when the wheel zooms, so
+    // Ctrl + wheel steps items instead (the two are each other's inverse).
+    in-out property <bool> wheel-zooms: false;
     // The view is zoomed past the loaded resolution.
     callback need-detail;
 }
@@ -481,6 +484,9 @@ export component Viewer inherits Rectangle {
     callback toggle-favorite;
     // Open the file in the default app (secondary action for videos).
     callback play;
+    // Set the photo as the desktop wallpaper / the lock screen image.
+    callback set-background;
+    callback set-lock-screen;
 
     public function ask-delete() {
         confirm.show();
@@ -689,6 +695,21 @@ export component Viewer inherits Rectangle {
     property <length> drag-x0;
     property <length> drag-y0;
 
+    // The wheel zoom gesture: one step per notch (about 120 px), around (fx, fy).
+    function wheel-zoom(d: length, fx: length, fy: length) {
+        if root.wheel-acc * d < 0px {
+            root.wheel-acc = 0;
+        }
+        root.wheel-acc += d / 1px;
+        if root.wheel-acc >= 60 {
+            root.wheel-acc = 0;
+            root.zoom-step(1, fx, fy);
+        } else if root.wheel-acc <= -60 {
+            root.wheel-acc = 0;
+            root.zoom-step(-1, fx, fy);
+        }
+    }
+
     snap-timer := Timer {
         interval: 80ms;
         running: false;
@@ -825,31 +846,21 @@ export component Viewer inherits Rectangle {
             }
         }
         scroll-event(e) => {
-            if !root.can-zoom {
+            // Shift + wheel pans while zoomed (both wheel settings).
+            if root.zoomed && e.modifiers.shift {
+                root.pan-by(e.delta-y != 0px ? e.delta-y : e.delta-x, 0px);
+            } else if !root.can-zoom {
                 if e.delta-y > 0 {
                     root.step(-1);
                 } else if e.delta-y < 0 {
                     root.step(1);
                 }
-            } else if e.modifiers.control {
-                // Zoom around the pointer, one step per notch.
-                if root.wheel-acc * e.delta-y < 0 {
-                    root.wheel-acc = 0;
-                }
-                root.wheel-acc += e.delta-y / 1px;
-                if root.wheel-acc >= 60 {
-                    root.wheel-acc = 0;
-                    root.zoom-step(1, self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
-                } else if root.wheel-acc <= -60 {
-                    root.wheel-acc = 0;
-                    root.zoom-step(-1, self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
-                }
-            } else if root.zoomed {
-                if e.modifiers.shift {
-                    root.pan-by(e.delta-y != 0px ? e.delta-y : e.delta-x, 0px);
-                } else {
-                    root.pan-by(e.delta-x, e.delta-y);
-                }
+            } else if e.modifiers.control != Zoom.wheel-zooms {
+                // The zoom gesture: Ctrl + wheel by default; the plain wheel
+                // when the wheel is set to zoom (and Ctrl + wheel steps).
+                root.wheel-zoom(e.delta-y, self.mouse-x - root.aw / 2, self.mouse-y - root.ay - root.ah / 2);
+            } else if root.zoomed && !e.modifiers.control {
+                root.pan-by(e.delta-x, e.delta-y);
             } else if e.delta-y > 0 {
                 root.step(-1);
             } else if e.delta-y < 0 {
@@ -1324,6 +1335,32 @@ export component Viewer inherits Rectangle {
                             hover-fill: #ffffff14;
                             pressed-fill: #ffffff0a;
                             clicked => { root.toggle-favorite(); }
+                        }
+                    }
+
+                    // Photos only: set as desktop background / lock screen.
+                    if !root.is-video : VerticalLayout {
+                        alignment: center;
+                        // E8B9 = Picture, E7B5 = SetLockScreen.
+                        IconButton {
+                            glyph: "\u{E8B9}";
+                            foreground: white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            label: "Set as desktop background";
+                            clicked => { root.set-background(); }
+                        }
+                    }
+
+                    if !root.is-video : VerticalLayout {
+                        alignment: center;
+                        IconButton {
+                            glyph: "\u{E7B5}";
+                            foreground: white;
+                            hover-fill: #ffffff14;
+                            pressed-fill: #ffffff0a;
+                            label: "Set as lock screen";
+                            clicked => { root.set-lock-screen(); }
                         }
                     }
 

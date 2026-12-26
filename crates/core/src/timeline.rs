@@ -19,6 +19,63 @@ const MONTH_NAMES: [&str; 12] = [
     "October", "November", "December",
 ];
 
+/// Group `items` (after `filter`) into sections by the first letter of the
+/// file name, A to Z, with everything that is not a letter in a leading "#"
+/// section. Ties inside a letter are broken by the full path, then by the
+/// original index, so the order is stable.
+pub fn group_by_name(items: &[MediaItem], filter: Filter) -> Vec<Section> {
+    // One lowercase name per item, allocated up front, so the sort below
+    // compares strings without re-lowercasing on every comparison.
+    let names: Vec<(String, usize)> = items
+        .iter()
+        .enumerate()
+        .filter(|(_, it)| filter.accepts(it.kind))
+        .map(|(i, it)| (file_name_lower(&it.path), i))
+        .collect();
+    let mut order: Vec<(&str, usize)> = names.iter().map(|(n, i)| (n.as_str(), *i)).collect();
+    order.sort_unstable_by(|a, b| {
+        a.0.cmp(b.0)
+            .then_with(|| items[a.1].path.cmp(&items[b.1].path))
+            .then_with(|| a.1.cmp(&b.1))
+    });
+    let mut sections: Vec<Section> = Vec::new();
+    let mut current: Option<u8> = None;
+    for (name, i) in order {
+        let letter = name.chars().next().map_or(0, letter_of);
+        if current != Some(letter) {
+            current = Some(letter);
+            sections.push(Section { title: letter_title(letter), items: Vec::new() });
+        }
+        sections.last_mut().expect("pushed above").items.push(i);
+    }
+    sections
+}
+
+/// Lowercase file name (no directory). Empty when there is none.
+fn file_name_lower(path: &std::path::Path) -> String {
+    path.file_name()
+        .map(|n| n.to_string_lossy().to_lowercase())
+        .unwrap_or_default()
+}
+
+/// Section letter of a first character: 1..=26 for `a`..`z`, 0 for "#".
+fn letter_of(c: char) -> u8 {
+    if c.is_ascii_alphabetic() {
+        (c.to_ascii_lowercase() as u8) - b'a' + 1
+    } else {
+        0
+    }
+}
+
+/// Section title for a [`letter_of`] value.
+fn letter_title(letter: u8) -> String {
+    if letter == 0 {
+        "#".to_string()
+    } else {
+        ((b'A' + letter - 1) as char).to_string()
+    }
+}
+
 /// Group `items` (after `filter`) into months by `key`, newest month first.
 /// Must handle 50k items in a few milliseconds.
 ///
@@ -149,6 +206,50 @@ pub fn layout_rows(sections: &[Section], columns: usize) -> Vec<Row> {
     }
     out
 }
+
+/// Lay sections out as a "mosaic": justified rows that keep each item's aspect
+/// ratio (`aspect[i]` is width / height of item `i`; missing or unusable
+/// metadata reads as [`DEFAULT_ASPECT`]) instead of square-cropped tiles.
+///
+/// `target_units` is the row width measured in row heights (the same number
+/// the grid view uses as its column count), so the two views stay comparable
+/// when the tile size changes. Rows are filled greedily: an item starts a new
+/// row when adding it would overflow. A section's last row is left as-is
+/// (not stretched to the full width). Row heights are up to the caller; every
+/// tile's *fraction* of its row's width can be read from the returned rows.
+///
+/// The returned [`Row::Tiles`] entries are the same shape the grid view
+/// produces, so all navigation, scrubbing and the sticky header keep working.
+pub fn layout_mosaic(sections: &[Section], aspects: &[f32], target_units: f32) -> Vec<Row> {
+    let target = if target_units.is_finite() && target_units >= 1.0 { target_units } else { 1.0 };
+    let aspect = |i: usize| aspects.get(i).copied().filter(|a| a.is_finite() && *a > 0.0).unwrap_or(DEFAULT_ASPECT);
+    let mut out = Vec::new();
+    for (si, section) in sections.iter().enumerate() {
+        let n = section.items.len();
+        if n == 0 {
+            continue;
+        }
+        out.push(Row::Header { title: section.title.clone(), count: n });
+        let mut start = 0usize;
+        let mut sum = 0.0f32;
+        for (k, &item) in section.items.iter().enumerate() {
+            let a = aspect(item);
+            // A row that is already full starts a new one for this item.
+            if k > start && sum + a > target {
+                out.push(Row::Tiles { section: si, start, len: k - start });
+                start = k;
+                sum = 0.0;
+            }
+            sum += a;
+        }
+        out.push(Row::Tiles { section: si, start, len: n - start });
+    }
+    out
+}
+
+/// Aspect ratio assumed when a file has no usable dimensions (a dehydrated
+/// cloud file, a failed metadata read): a typical 4:3 photo.
+pub const DEFAULT_ASPECT: f32 = 4.0 / 3.0;
 
 // ---------------------------------------------------------------------------
 // On this day
@@ -373,6 +474,65 @@ mod tests {
         assert_eq!(layout_rows(&sections[..1], 0), one);
         let wide = layout_rows(&sections[..1], 100);
         assert_eq!(wide[1], Row::Tiles { section: 0, start: 0, len: 8 });
+    }
+
+    #[test]
+    fn sort_by_name_groups_by_letter() {
+        let items = vec![
+            item(1, "C:/p/Bravo.jpg", MediaKind::Photo, Some(ts(2026, 12, 3, 12)), 0),
+            item(2, "C:/p/alpha.png", MediaKind::Photo, Some(ts(2026, 11, 3, 12)), 0),
+            item(3, "C:/p/1.txt-ish.jpg", MediaKind::Photo, Some(ts(2026, 10, 3, 12)), 0),
+            item(4, "C:/p/beta.GIF", MediaKind::Photo, Some(ts(2026, 9, 3, 12)), 0),
+            item(5, "C:/p/Beta.jpg", MediaKind::Photo, Some(ts(2026, 8, 3, 12)), 0),
+        ];
+        let s = group_by_name(&items, Filter::All);
+        // "#" (digits and symbols) first, then letters; ties by path.
+        let got: Vec<(&str, Vec<usize>)> = s.iter().map(|s| (s.title.as_str(), s.items.clone())).collect();
+        assert_eq!(got, vec![("#", vec![2]), ("A", vec![1]), ("B", vec![3, 4, 0])]);
+        // Same letter, same name: stable by path ("Beta.jpg" < "beta.GIF"
+        // lowercased equal, so the shorter/sorted path wins).
+        assert_eq!(s[2].items, vec![3, 4, 0]);
+        // The filter applies.
+        let mut videos = items.clone();
+        videos[0].kind = MediaKind::Video;
+        let photos = group_by_name(&videos, Filter::Photos);
+        assert_eq!(photos.iter().map(|s| s.items.len()).sum::<usize>(), 4);
+        assert!(group_by_name(&items, Filter::Videos).is_empty());
+    }
+
+    #[test]
+    fn mosaic_rows_are_justified() {
+        // Aspects: 1, 2, 1, 1.5 with target 4: 1+2+1 fits (4 <= 4), 1.5
+        // would overflow, so it starts the next (and last) row.
+        let aspects = vec![1.0, 2.0, 1.0, 1.5];
+        let sections = vec![Section { title: "A".into(), items: vec![0, 1, 2, 3] }];
+        let rows = layout_mosaic(&sections, &aspects, 4.0);
+        assert_eq!(
+            rows,
+            vec![
+                Row::Header { title: "A".into(), count: 4 },
+                Row::Tiles { section: 0, start: 0, len: 3 },
+                Row::Tiles { section: 0, start: 3, len: 1 },
+            ]
+        );
+        // Empty sections produce no rows, like the grid layout.
+        let empty = vec![Section { title: "E".into(), items: vec![] }];
+        assert!(layout_mosaic(&empty, &aspects, 4.0).is_empty());
+        // Two 1:2-tall tiles fit side by side in a one-unit row: a row is
+        // closed only when adding one more would overflow.
+        let tall = vec![0.5, 0.5, 0.5, 0.5];
+        let rows = layout_mosaic(&sections, &tall, 1.0);
+        assert_eq!(rows.len(), 3); // header + two rows of two tiles
+        assert_eq!(rows[1], Row::Tiles { section: 0, start: 0, len: 2 });
+        // Missing / negative / NaN aspects fall back to the default.
+        let bad = vec![f32::NAN, -1.0];
+        let sec2 = vec![Section { title: "B".into(), items: vec![0, 1] }];
+        let rows = layout_mosaic(&sec2, &bad, 100.0);
+        assert_eq!(rows[1], Row::Tiles { section: 0, start: 0, len: 2 });
+        // A degenerate target is treated as 1.
+        let rows = layout_mosaic(&sec2, &bad, 0.0);
+        assert_eq!(rows[1], Row::Tiles { section: 0, start: 0, len: 1 });
+        assert_eq!(rows[2], Row::Tiles { section: 0, start: 1, len: 1 });
     }
 
     fn date(y: i32, m: u32, d: u32) -> NaiveDate {

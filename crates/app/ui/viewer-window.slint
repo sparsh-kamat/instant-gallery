@@ -41,6 +41,8 @@ export component ViewerWindow inherits Window {
     callback viewer-delete;
     callback viewer-play;
     callback viewer-favorite-toggle;
+    callback viewer-set-background;
+    callback viewer-set-lock-screen;
 
     public function apply-theme(dark: bool) {
         Theme.dark = dark;
@@ -196,6 +198,8 @@ export component ViewerWindow inherits Window {
             favorite: root.viewer-favorite;
             can-favorite: root.viewer-can-favorite;
             toggle-favorite => { root.viewer-favorite-toggle(); }
+            set-background => { root.viewer-set-background(); }
+            set-lock-screen => { root.viewer-set-lock-screen(); }
             close => {
                 root.viewer-close();
             }

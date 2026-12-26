@@ -15,6 +15,10 @@ export struct TileData {
     is-video: bool,
     favorite: bool,
     duration: string,
+    // Mosaic layout: (x, width) as fractions of the row's inner width.
+    // Both are zero in the grid layout, which places tiles by column.
+    x-frac: float,
+    w-frac: float,
 }
 
 /// A year label on the timeline scrubber (frac: 0..1 down the track).
@@ -158,6 +162,8 @@ component TileView inherits Rectangle {
 export component Gallery inherits Rectangle {
     in property <[RowData]> rows;
     in property <float> tile-size: 184;
+    // Mosaic layout (aspect-ratio rows) instead of the square-tile grid.
+    in property <bool> mosaic;
     in property <int> focused-flat: -1;
     in property <bool> show-focus;
     in property <string> sticky-title;
@@ -272,10 +278,16 @@ export component Gallery inherits Rectangle {
             }
 
             if !row.is-header : Rectangle {
+                // Width the tiles of this row share (minus the gaps between them).
+                property <length> row-inner: max(1px, root.inner-width - (row.tiles.length - 1) * root.gap);
                 for tile[ti] in row.tiles : TileView {
-                    x: root.side-pad + ti * (root.tile-px + root.gap);
+                    x: root.mosaic
+                        ? root.side-pad + tile.x-frac * row-inner + ti * root.gap
+                        : root.side-pad + ti * (root.tile-px + root.gap);
                     y: 0;
-                    width: root.tile-px;
+                    width: root.mosaic
+                        ? max(1px, tile.w-frac * row-inner)
+                        : root.tile-px;
                     height: root.tile-px;
                     tile: tile;
                     focused: root.show-focus && tile.flat == root.focused-flat;

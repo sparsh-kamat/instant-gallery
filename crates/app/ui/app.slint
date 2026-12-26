@@ -67,6 +67,12 @@ export component AppWindow inherits Window {
     // 0 first scan, 1 ready, 2 empty library, 3 starting
     in property <int> library-state: 3;
     in-out property <int> sort-index;
+    // 0 square-tile grid, 1 mosaic (aspect-ratio rows).
+    in-out property <int> view-mode: 0;
+    // 0 videos play in the app, 1 they open in the external default player.
+    in-out property <int> video-launch: 0;
+    // 0 viewer wheel steps items, 1 it zooms.
+    in-out property <int> wheel-action: 0;
     in-out property <float> tile-size: 184;
     in property <[RowData]> rows;
     in-out property <int> focused-flat: -1;
@@ -91,6 +97,9 @@ export component AppWindow inherits Window {
     callback toggle-folder(string);
     callback remove-folder(string);
     callback sort-selected(int);
+    callback view-mode-selected(int);
+    callback video-launch-selected(int);
+    callback wheel-action-selected(int);
     callback tile-size-committed(float);
     callback columns-changed(int, length);
     callback rescan;
@@ -335,8 +344,22 @@ export component AppWindow inherits Window {
                             VerticalLayout {
                                 alignment: center;
                                 ComboBox {
+                                    width: root.width < 900px ? 96px : 112px;
+                                    model: ["Grid", "Mosaic"];
+                                    current-index <=> root.view-mode;
+                                    enabled: root.library-state == 1;
+                                    selected => {
+                                        root.view-mode-selected(self.current-index);
+                                        keys.focus();
+                                    }
+                                }
+                            }
+
+                            VerticalLayout {
+                                alignment: center;
+                                ComboBox {
                                     width: root.width < 900px ? 136px : 160px;
-                                    model: ["Date taken", "Date modified"];
+                                    model: ["Date taken", "Date modified", "Name"];
                                     current-index <=> root.sort-index;
                                     enabled: root.library-state == 1;
                                     selected => {
@@ -531,6 +554,7 @@ export component AppWindow inherits Window {
                                 visible: !root.settings-open && root.library-state == 1 && !root.view-empty;
                                 rows: root.rows;
                                 tile-size: root.tile-size;
+                                mosaic: root.view-mode == 1;
                                 focused-flat: root.focused-flat;
                                 show-focus: root.show-focus;
                                 sticky-title: root.sticky-title;

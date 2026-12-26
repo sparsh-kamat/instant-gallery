@@ -39,6 +39,13 @@ pub mod keys {
     pub const SLIDE_SHUFFLE: &str = "slideshow_shuffle";
     /// The viewer window: "x,y,width,height,maximized" in physical pixels.
     pub const VIEWER_WINDOW: &str = "viewer_window";
+    /// Gallery layout: "grid" (square tiles) or "mosaic" (aspect-ratio rows).
+    pub const VIEW_MODE: &str = "view_mode";
+    /// Video activation: "internal" (play in the app) or "external"
+    /// (the system's default video player).
+    pub const VIDEO_LAUNCH: &str = "video_launch";
+    /// The viewer's mouse wheel: "navigate" (previous / next item) or "zoom".
+    pub const WHEEL_ACTION: &str = "wheel_action";
 }
 
 /// What the app knows before the first event arrives.
@@ -69,7 +76,7 @@ impl Backend {
         match gallery_core::index::Index::open(&db_path) {
             Ok(index) => {
                 for key in
-                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED, keys::SLIDE_INTERVAL, keys::SLIDE_SHUFFLE, keys::VIEWER_WINDOW]
+                    [keys::SORT, keys::TILE_SIZE, keys::NAV_COLLAPSED, keys::ROOTS, keys::VOLUME, keys::MUTED, keys::LOOP, keys::SHUFFLE, keys::OTD_DISMISSED, keys::SLIDE_INTERVAL, keys::SLIDE_SHUFFLE, keys::VIEWER_WINDOW, keys::VIEW_MODE, keys::VIDEO_LAUNCH, keys::WHEEL_ACTION]
                 {
                     match index.get_setting(key) {
                         Ok(Some(v)) => {
@@ -178,6 +185,10 @@ impl Backend {
     }
 
     pub fn group_by_month(&self, items: &[MediaItem], key: SortKey, filter: Filter) -> Vec<Section> {
+        if key == SortKey::Name {
+            // The name sort is a pure computation, shared by both backends.
+            return gallery_core::timeline::group_by_name(items, filter);
+        }
         match self {
             Backend::Real { .. } => gallery_core::timeline::group_by_month(items, key, filter),
             Backend::Mock { .. } => mock::group_by_month(items, key, filter),
@@ -228,6 +239,23 @@ impl Platform {
         match self {
             Platform::Real => gallery_win::open_with_default(path),
             Platform::Mock => mock::log_action("open", path),
+        }
+    }
+
+    /// Set an image as the desktop wallpaper on every monitor (blocking; call
+    /// from a worker thread).
+    pub fn set_wallpaper(self, path: &Path) -> Result<()> {
+        match self {
+            Platform::Real => gallery_win::set_desktop_wallpaper(path),
+            Platform::Mock => mock::log_action("set wallpaper", path),
+        }
+    }
+
+    /// Set an image as the lock screen (blocking; call from a worker thread).
+    pub fn set_lock_screen(self, path: &Path) -> Result<()> {
+        match self {
+            Platform::Real => gallery_win::set_lock_screen(path),
+            Platform::Mock => mock::log_action("set lock screen", path),
         }
     }
 

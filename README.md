@@ -25,10 +25,12 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 - **On this day.** Photos from today's date in earlier years, grouped by year, with a banner on the All view that you can hide until tomorrow.
 - **Timeline scrubber.** A strip of years down the right edge of the grid: click or drag it to jump to any month, with the month shown as you drag. It appears when the library is taller than a couple of screens.
 - **Folder tree.** Scans your Pictures and Videos folders by default; add any other folder. Every subfolder shows up in the sidebar with its own count.
-- **Sorting.** Sort by date taken or by date modified. Adjustable tile size.
+- **Sorting.** Sort by date taken, by date modified, or by file name (A to Z, grouped by the first letter). Adjustable tile size.
+- **Two layouts.** Grid crops every photo into a square tile; Mosaic keeps each photo's shape and fills rows edge to edge. Switch in the gallery toolbar or in Settings.
 - **Fast thumbnails.** Thumbnails come from the Windows shell thumbnail cache, the same one File Explorer uses. HEIC and RAW work when the matching Windows codecs are installed. iCloud and OneDrive online-only files show a cloud icon and are never downloaded in the background.
-- **Viewer.** Photos and videos open in their own window, so closing the viewer never closes the gallery, and the gallery stays usable behind it. Keyboard navigation, zoom up to 800% at full resolution, drag to pan with a zoom navigator in the corner, open file location, and delete to the Recycle Bin.
-- **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, playback speed, loop, shuffle, zoom and pan, full screen, and controls that hide automatically. Plays what Windows can play.
+- **Viewer.** Photos and videos open in their own window, so closing the viewer never closes the gallery, and the gallery stays usable behind it. Keyboard navigation, zoom up to 800% at full resolution, drag to pan with a zoom navigator in the corner, open file location, delete to the Recycle Bin, and set a photo as the desktop background or the lock screen image.
+- **In-app video playback.** Uses Media Foundation with hardware decoding. Seek bar, volume, playback speed, loop, shuffle, zoom and pan, full screen, and controls that hide automatically. Plays what Windows can play — and Settings > Viewer can hand videos to your system's default video player instead.
+- **Configurable mouse wheel.** The wheel can either step through items (the default) or zoom the photo in and out — Settings > Viewer > Mouse wheel. Ctrl + wheel does the other action either way.
 - **Looks like Windows 11.** Mica backdrop, dark and light themes.
 - **Instant start.** A SQLite index means the gallery opens immediately on later launches; a background rescan picks up changes.
 
@@ -52,6 +54,7 @@ Windows 11 split the Photos app in two. The old app became a bare viewer, and th
 | Viewer | Left / Right (also PgUp, PgDn) | Previous / next item |
 | Viewer | Home / End | First / last item |
 | Viewer | H | Add / remove favorite (the heart button does the same) |
+| Viewer | Mouse wheel | Previous / next item, or zoom in / out when set in Settings > Viewer; Ctrl + wheel does the other action, Shift + wheel pans while zoomed |
 | Viewer | F5 | Start a slideshow from this item (the Slideshow button in the gallery header starts one from the first item of the view) |
 | Viewer | Delete | Move to Recycle Bin |
 | Viewer | Esc or Backspace | Leave zoom or full screen first, then close the viewer window (the gallery stays open) |
