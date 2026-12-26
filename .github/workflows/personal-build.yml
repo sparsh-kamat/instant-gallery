@@ -1,0 +1,104 @@
+# Personal installer builds, for use on forks.
+#
+# The official releases are built by the maintainer on tags.
+# This workflow lets a fork build the exact same files on demand — the Inno
+# Setup installer, the portable exe and zip, and SHA256SUMS — from any branch,
+# without waiting for an official release.
+
+name: Personal build
+
+on:
+  workflow_dispatch:
+    inputs:
+      publish:
+        description: 'Also publish a pre-release on this fork (artifacts expire, releases do not)'
+        type: boolean
+        default: false
+
+permissions:
+  contents: read
+
+jobs:
+  build:
+    name: Build installers (windows)
+    runs-on: windows-latest
+    # contents:write is needed only by the optional publish step below.
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v7
+
+      - uses: dtolnay/rust-toolchain@stable
+
+      - uses: Swatinem/rust-cache@v2
+
+      - name: Build release binary
+        run: cargo build --release -p instant-gallery --locked
+
+      - name: Read the version and short SHA
+        id: meta
+        shell: pwsh
+        run: |
+          $version = (Select-String -Path Cargo.toml -Pattern '^version\s*=\s*"([^"]+)"' | Select-Object -First 1).Matches[0].Groups[1].Value
+          $sha = (git rev-parse --short HEAD).Trim()
+          "version=$version" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          "sha=$sha" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+          Write-Host "Building Instant Gallery v$version from commit $sha on ${{ github.ref_name }}"
+
+      - name: Compile the installer
+        shell: pwsh
+        run: |
+          $iscc = "C:\Program Files (x86)\Inno Setup 6\ISCC.exe"
+          if (-not (Test-Path $iscc)) { choco install innosetup -y --no-progress }
+          if (-not (Test-Path $iscc)) { throw "ISCC.exe not found" }
+          & $iscc "/DVersion=${{ steps.meta.outputs.version }}" packaging/installer/instant-gallery.iss
+          if ($LASTEXITCODE -ne 0) { throw "ISCC failed with exit code $LASTEXITCODE" }
+          $setup = Get-ChildItem dist -Filter "InstantGallery-v*-setup.exe" | Select-Object -First 1
+          if (-not $setup) { throw "setup exe was not produced" }
+          Write-Host "Built $($setup.Name), $([math]::Round($setup.Length / 1MB, 2)) MB"
+
+      - name: Package the portable exe, zip and checksums
+        shell: pwsh
+        run: |
+          $v = "${{ steps.meta.outputs.version }}"
+          Copy-Item target/release/instant-gallery.exe "InstantGallery-v$v-windows-x64.exe"
+          Copy-Item "dist/InstantGallery-v$v-setup.exe" .
+          Compress-Archive -Path target/release/instant-gallery.exe, LICENSE, README.md -DestinationPath "InstantGallery-v$v-windows-x64.zip"
+          $files = "InstantGallery-v$v-setup.exe", "InstantGallery-v$v-windows-x64.exe", "InstantGallery-v$v-windows-x64.zip"
+          $lines = foreach ($f in $files) {
+            $h = (Get-FileHash -Algorithm SHA256 $f).Hash.ToLower()
+            "$h  $(Split-Path $f -Leaf)"
+          }
+          Set-Content -Path SHA256SUMS.txt -Value $lines -Encoding ascii
+          foreach ($f in $files + "SHA256SUMS.txt") {
+            Write-Host "$f : $([math]::Round((Get-Item $f).Length / 1MB, 2)) MB"
+          }
+
+      - name: Upload the installers as artifacts
+        uses: actions/upload-artifact@v4
+        with:
+          name: installers-v${{ steps.meta.outputs.version }}-${{ steps.meta.outputs.sha }}
+          path: |
+            InstantGallery-v*-setup.exe
+            InstantGallery-v*-windows-x64.exe
+            InstantGallery-v*-windows-x64.zip
+            SHA256SUMS.txt
+          if-no-files-found: error
+
+      - name: Publish a pre-release on this fork
+        if: ${{ inputs.publish }}
+        uses: softprops/action-gh-release@v3
+        with:
+          tag: build-${{ steps.meta.outputs.sha }}
+          name: Personal build v${{ steps.meta.outputs.version }} (${{ steps.meta.outputs.sha }})
+          prerelease: true
+          body: |
+            Personal build of Instant Gallery v${{ steps.meta.outputs.version }},
+            built from commit ${{ steps.meta.outputs.sha }} on branch `${{ github.ref_name }}`
+            by run [#${{ github.run_number }}](${{ github.server_url }}/${{ github.repository }}/actions/runs/${{ github.run_number }}).
+            Not an official release. Use SHA256SUMS.txt to verify the download.
+          files: |
+            InstantGallery-v*-setup.exe
+            InstantGallery-v*-windows-x64.exe
+            InstantGallery-v*-windows-x64.zip
+            SHA256SUMS.txt

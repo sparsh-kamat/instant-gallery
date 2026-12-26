@@ -603,11 +603,17 @@ export component AppWindow inherits Window {
 
                             if root.settings-open : SettingsPage {
                                 sort-index <=> root.sort-index;
+                                view-mode <=> root.view-mode;
+                                video-launch <=> root.video-launch;
+                                wheel-action <=> root.wheel-action;
                                 tile-size <=> root.tile-size;
                                 folders: root.roots;
                                 version: root.version;
                                 mock: root.mock;
                                 sort-selected(i) => { root.sort-selected(i); }
+                                view-mode-selected(i) => { root.view-mode-selected(i); }
+                                video-launch-selected(i) => { root.video-launch-selected(i); }
+                                wheel-action-selected(i) => { root.wheel-action-selected(i); }
                                 tile-size-committed(v) => { root.tile-size-committed(v); }
                                 add-folder => { root.add-folder(); }
                                 remove-folder(p, n) => { root.ask-remove(p, n); }
