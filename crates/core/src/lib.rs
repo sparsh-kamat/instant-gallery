@@ -86,6 +86,9 @@ pub enum SortKey {
     Taken,
     /// File modified time (asked for by users of the old Photos app).
     Modified,
+    /// File name, case-insensitive, A to Z. Not a timeline sort: sections are
+    /// grouped by the first letter of the file name instead of by month.
+    Name,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
@@ -107,10 +110,12 @@ impl Filter {
 }
 
 impl MediaItem {
-    /// The timestamp used to place this item on the timeline.
+    /// The timestamp used to place this item on the timeline. `SortKey::Name`
+    /// has no timestamp; it falls back to the "taken" rule so date-based views
+    /// ("On this day", the viewer subtitle) stay meaningful.
     pub fn sort_time(&self, key: SortKey) -> i64 {
         match key {
-            SortKey::Taken => self.meta.taken.unwrap_or(self.created.min(self.modified)),
+            SortKey::Taken | SortKey::Name => self.meta.taken.unwrap_or(self.created.min(self.modified)),
             SortKey::Modified => self.modified,
         }
     }

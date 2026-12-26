@@ -61,11 +61,20 @@ component Card inherits Rectangle {
 
 export component SettingsPage inherits Rectangle {
     in-out property <int> sort-index;
+    // 0 square-tile grid, 1 mosaic (aspect-ratio rows).
+    in-out property <int> view-mode;
+    // 0 videos play in the app, 1 they open in the external default player.
+    in-out property <int> video-launch;
+    // 0 the viewer's wheel steps items, 1 it zooms.
+    in-out property <int> wheel-action;
     in-out property <float> tile-size;
     in property <[FolderEntry]> folders;
     in property <string> version;
     in property <bool> mock;
     callback sort-selected(int);
+    callback view-mode-selected(int);
+    callback video-launch-selected(int);
+    callback wheel-action-selected(int);
     callback tile-size-committed(float);
     callback add-folder;
     callback remove-folder(string, string);
@@ -211,12 +220,24 @@ export component SettingsPage inherits Rectangle {
             Card {
                 glyph: "\u{E787}";
                 title: "Sort by";
-                description: "Which date places a photo on the timeline.";
+                description: "Which date places a photo on the timeline. Name lists files A to Z, grouped by their first letter.";
                 ComboBox {
                     width: 180px;
-                    model: ["Date taken", "Date modified"];
+                    model: ["Date taken", "Date modified", "Name"];
                     current-index <=> root.sort-index;
                     selected => { root.sort-selected(self.current-index); }
+                }
+            }
+
+            Card {
+                glyph: "\u{E8A9}";
+                title: "Layout";
+                description: "Grid crops every photo into a square tile. Mosaic keeps each photo's shape and fills rows edge to edge.";
+                ComboBox {
+                    width: 180px;
+                    model: ["Grid", "Mosaic"];
+                    current-index <=> root.view-mode;
+                    selected => { root.view-mode-selected(self.current-index); }
                 }
             }
 
@@ -248,6 +269,34 @@ export component SettingsPage inherits Rectangle {
                         font-size: 16px;
                         color: Theme.text-secondary;
                     }
+                }
+            }
+
+            SectionLabel {
+                text: "Viewer";
+            }
+
+            Card {
+                glyph: "\u{E714}";
+                title: "Video playback";
+                description: "Play videos inside Instant Gallery, or hand them to your system's default video player when you open one from the gallery. Slideshows and the player inside the viewer always play in the app.";
+                ComboBox {
+                    width: 180px;
+                    model: ["Play in the app", "Open in external player"];
+                    current-index <=> root.video-launch;
+                    selected => { root.video-launch-selected(self.current-index); }
+                }
+            }
+
+            Card {
+                glyph: "\u{E71E}";
+                title: "Mouse wheel";
+                description: "What the mouse wheel does while viewing a photo. Ctrl + wheel does the other action, and Shift + wheel pans while zoomed.";
+                ComboBox {
+                    width: 180px;
+                    model: ["Previous / next item", "Zoom in / out"];
+                    current-index <=> root.wheel-action;
+                    selected => { root.wheel-action-selected(self.current-index); }
                 }
             }
 

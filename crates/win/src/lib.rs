@@ -30,6 +30,7 @@ mod shell;
 mod style;
 mod thumb;
 mod wic;
+mod wallpaper;
 mod window;
 
 pub use com::{filetime_to_unix, is_cloud_placeholder};
@@ -116,6 +117,18 @@ pub fn default_media_folders() -> Vec<PathBuf> {
 /// Open with the default app (e.g. videos in Media Player).
 pub fn open_with_default(path: &Path) -> Result<()> {
     shell::open_with_default(path)
+}
+
+/// Set `path` as the desktop wallpaper on every monitor (`IDesktopWallpaper`).
+/// Only reads the file; never modifies it.
+pub fn set_desktop_wallpaper(path: &Path) -> Result<()> {
+    wallpaper::set_desktop_wallpaper(path)
+}
+
+/// Set `path` as the lock screen image (`Windows.System.UserProfile.LockScreen`).
+/// Blocking, but safe to call from any thread. Only reads the file.
+pub fn set_lock_screen(path: &Path) -> Result<()> {
+    wallpaper::set_lock_screen(path)
 }
 
 /// Keep the display (and so the PC) awake while `on`, for example during a

@@ -129,6 +129,12 @@ pub struct App {
     columns: Cell<usize>,
     tile_px: Cell<f32>,
     top_row: Cell<usize>,
+    /// Mosaic layout (aspect-ratio rows) instead of the square-tile grid.
+    mosaic: Cell<bool>,
+    /// Videos open in the system's default player instead of the in-app one.
+    video_launch: Cell<bool>,
+    /// The viewer's mouse wheel zooms (instead of stepping items).
+    wheel_zoom: Cell<bool>,
     /// Timeline scrubber geometry, rebuilt on each layout change.
     scrub: RefCell<Scrub>,
     /// Row the scrubber last jumped to (avoids repeating the same jump).
@@ -193,6 +199,9 @@ impl App {
             columns: Cell::new(1),
             tile_px: Cell::new(TILE_DEFAULT),
             top_row: Cell::new(0),
+            mosaic: Cell::new(false),
+            video_launch: Cell::new(false),
+            wheel_zoom: Cell::new(false),
             scrub: RefCell::new(Scrub::default()),
             scrub_row: Cell::new(usize::MAX),
             scanning: Cell::new(true),
@@ -212,10 +221,28 @@ impl App {
         let s = &startup.settings;
         let sort = match s.get(keys::SORT).map(String::as_str) {
             Some("modified") => SortKey::Modified,
+            Some("name") => SortKey::Name,
             _ => SortKey::Taken,
         };
         self.sort.set(sort);
-        ui.set_sort_index(if sort == SortKey::Modified { 1 } else { 0 });
+        ui.set_sort_index(match sort {
+            SortKey::Modified => 1,
+            SortKey::Name => 2,
+            SortKey::Taken => 0,
+        });
+        let mosaic = matches!(s.get(keys::VIEW_MODE).map(String::as_str), Some("mosaic"));
+        self.mosaic.set(mosaic);
+        self.grid.set_mosaic(mosaic);
+        ui.set_view_mode(if mosaic { 1 } else { 0 });
+        let video_launch = matches!(s.get(keys::VIDEO_LAUNCH).map(String::as_str), Some("external"));
+        self.video_launch.set(video_launch);
+        ui.set_video_launch(if video_launch { 1 } else { 0 });
+        let wheel_zoom = matches!(s.get(keys::WHEEL_ACTION).map(String::as_str), Some("zoom"));
+        self.wheel_zoom.set(wheel_zoom);
+        ui.set_wheel_action(if wheel_zoom { 1 } else { 0 });
+        if let Some(vw) = self.vw.upgrade() {
+            vw.global::<crate::Zoom>().set_wheel_zooms(wheel_zoom);
+        }
         let tile = s
             .get(keys::TILE_SIZE)
             .and_then(|v| v.parse::<f32>().ok())
@@ -363,7 +390,7 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         let items = self.all_items.borrow().clone();
         let favorites = items.iter().filter(|i| i.favorite).count();
-        let sections = timeline::on_this_day(&items, self.sort.get(), today(), &chrono::Local);
+        let sections = timeline::on_this_day(&items, self.date_sort(), today(), &chrono::Local);
         let matches: usize = sections.iter().map(|s| s.items.len()).sum();
         ui.set_count_favorites(util::thousands(favorites).into());
         ui.set_count_otd(if matches > 0 { util::thousands(matches) } else { String::new() }.into());
@@ -532,7 +559,7 @@ impl App {
 
         let started = std::time::Instant::now();
         let sections = if matches!(&*self.view.borrow(), View::OnThisDay) {
-            timeline::on_this_day(&items, self.sort.get(), today(), &chrono::Local)
+            timeline::on_this_day(&items, self.date_sort(), today(), &chrono::Local)
         } else {
             self.backend.group_by_month(&items, self.sort.get(), filter)
         };
@@ -654,6 +681,35 @@ impl App {
         }
     }
 
+    /// Set the photo in the viewer as the desktop wallpaper (photos only).
+    pub fn viewer_set_background(&self) {
+        self.viewer_apply_to_windows(true);
+    }
+
+    /// Set the photo in the viewer as the lock screen image (photos only).
+    pub fn viewer_set_lock_screen(&self) {
+        self.viewer_apply_to_windows(false);
+    }
+
+    /// Wallpaper or lock screen, from the viewer's toolbar. Runs on a worker
+    /// thread; failures surface as the usual error toast.
+    fn viewer_apply_to_windows(&self, background: bool) {
+        let Some(item) = self.current_item() else { return };
+        if item.kind != MediaKind::Photo {
+            return; // videos are not wallpaper material
+        }
+        let platform = self.platform;
+        let name = util::file_name(&item.path);
+        let what = if background { "desktop background" } else { "lock screen" };
+        thread::spawn(move || {
+            let r = if background { platform.set_wallpaper(&item.path) } else { platform.set_lock_screen(&item.path) };
+            if let Err(e) = r {
+                let msg = format!("Couldn't set {name} as the {what}: {e:#}");
+                post(move |app| app.show_error(msg));
+            }
+        });
+    }
+
     // -----------------------------------------------------------------------
     // UI callbacks
 
@@ -761,16 +817,69 @@ impl App {
     }
 
     pub fn set_sort(&self, index: i32) {
-        let sort = if index == 1 { SortKey::Modified } else { SortKey::Taken };
+        let sort = match index {
+            1 => SortKey::Modified,
+            2 => SortKey::Name,
+            _ => SortKey::Taken,
+        };
         if sort == self.sort.get() {
             return;
         }
         self.sort.set(sort);
-        self.backend.set_setting(keys::SORT, if sort == SortKey::Modified { "modified" } else { "taken" });
+        let value = match sort {
+            SortKey::Modified => "modified",
+            SortKey::Name => "name",
+            SortKey::Taken => "taken",
+        };
+        self.backend.set_setting(keys::SORT, value);
         self.refresh_otd();
         self.backend.clear_pending_thumbnails();
         self.thumbs.borrow_mut().pending.clear(); // in-flight results still arrive
         self.regroup(false);
+    }
+
+    /// The sort key that places a date on the timeline: the name sort has no
+    /// date, so date-based views ("On this day") use the "taken" rule.
+    fn date_sort(&self) -> SortKey {
+        match self.sort.get() {
+            SortKey::Name => SortKey::Taken,
+            key => key,
+        }
+    }
+
+    /// Grid (square tiles) or mosaic (aspect-ratio rows).
+    pub fn set_view_mode(&self, index: i32) {
+        let mosaic = index == 1;
+        if mosaic == self.mosaic.get() {
+            return;
+        }
+        self.mosaic.set(mosaic);
+        self.grid.set_mosaic(mosaic);
+        self.backend.set_setting(keys::VIEW_MODE, if mosaic { "mosaic" } else { "grid" });
+        self.regroup(false);
+    }
+
+    /// Play videos in the app, or open them with the system's default player.
+    pub fn set_video_launch(&self, index: i32) {
+        let external = index == 1;
+        if external == self.video_launch.get() {
+            return;
+        }
+        self.video_launch.set(external);
+        self.backend.set_setting(keys::VIDEO_LAUNCH, if external { "external" } else { "internal" });
+    }
+
+    /// What the viewer's mouse wheel does: step items or zoom.
+    pub fn set_wheel_action(&self, index: i32) {
+        let zoom = index == 1;
+        if zoom == self.wheel_zoom.get() {
+            return;
+        }
+        self.wheel_zoom.set(zoom);
+        self.backend.set_setting(keys::WHEEL_ACTION, if zoom { "zoom" } else { "navigate" });
+        if let Some(vw) = self.vw.upgrade() {
+            vw.global::<crate::Zoom>().set_wheel_zooms(zoom);
+        }
     }
 
     pub fn commit_tile_size(&self, size: f32) {
@@ -945,7 +1054,7 @@ impl App {
         if code == 8 {
             // Enter
             if let Some(f) = current {
-                self.show_viewer_at(f);
+                self.open_flat(f);
             }
             return;
         }
@@ -973,8 +1082,33 @@ impl App {
         let Some(ui) = self.ui.upgrade() else { return };
         ui.set_show_focus(false);
         if let Ok(f) = usize::try_from(flat) {
-            self.show_viewer_at(f);
+            self.open_flat(f);
         }
+    }
+
+    /// Open the item at `flat` (a tile click or Enter): a video goes straight
+    /// to the external player when the setting asks for that; everything else
+    /// opens the viewer. Slideshows call `show_viewer_at` directly and are not
+    /// affected.
+    fn open_flat(&self, flat: usize) {
+        if self.video_launch.get() && self.grid.is_video_at(flat) {
+            self.launch_video_externally(flat);
+            return;
+        }
+        self.show_viewer_at(flat);
+    }
+
+    /// Hand a video to the system's default video player.
+    fn launch_video_externally(&self, flat: usize) {
+        let Some(item) = self.grid.item_at(flat) else { return };
+        let platform = self.platform;
+        let name = util::file_name(&item.path);
+        thread::spawn(move || {
+            if let Err(e) = platform.open_with_default(&item.path) {
+                let msg = format!("Couldn't open {name} with the default video player: {e:#}");
+                post(move |app| app.show_error(msg));
+            }
+        });
     }
 
     pub fn rescan(&self) {
@@ -1078,6 +1212,9 @@ pub fn wire(ui: &AppWindow, vw: &ViewerWindow) {
     ui.on_select_folder(|p| with_app(|a| a.select_folder(&p)));
     ui.on_toggle_folder(|p| with_app(|a| a.toggle_folder(&p)));
     ui.on_sort_selected(|i| with_app(|a| a.set_sort(i)));
+    ui.on_view_mode_selected(|i| with_app(|a| a.set_view_mode(i)));
+    ui.on_video_launch_selected(|i| with_app(|a| a.set_video_launch(i)));
+    ui.on_wheel_action_selected(|i| with_app(|a| a.set_wheel_action(i)));
     ui.on_tile_size_committed(|v| with_app(|a| a.commit_tile_size(v)));
     ui.on_columns_changed(|c, px| with_app(|a| a.columns_changed(c, px)));
     ui.on_rescan(|| with_app(|a| a.rescan()));
@@ -1104,6 +1241,8 @@ pub fn wire(ui: &AppWindow, vw: &ViewerWindow) {
     vw.on_viewer_delete(|| with_app(|a| a.viewer_delete()));
     vw.on_viewer_play(|| with_app(|a| a.viewer_play()));
     vw.on_viewer_favorite_toggle(|| with_app(|a| a.viewer_favorite()));
+    vw.on_viewer_set_background(|| with_app(|a| a.viewer_set_background()));
+    vw.on_viewer_set_lock_screen(|| with_app(|a| a.viewer_set_lock_screen()));
 
     crate::viewer::wire_zoom(vw);
     crate::slideshow::wire(vw);

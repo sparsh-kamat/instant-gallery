@@ -133,8 +133,12 @@ pub struct GridState {
     pub sections: Vec<Section>,
     pub rows: Vec<Row>,
     pub columns: usize,
+    /// Mosaic layout (aspect-ratio rows) instead of the square-tile grid.
+    pub mosaic: bool,
     /// flat position -> index into `items`.
     pub flat: Vec<usize>,
+    /// flat position -> (x, w) fraction of its row's width (mosaic only).
+    pub flat_frac: Vec<(f32, f32)>,
     /// section -> flat position of its first item.
     pub section_start: Vec<usize>,
     /// flat position -> row.
@@ -157,6 +161,41 @@ pub struct GridModel {
     notify: ModelNotify,
     thumbs: Rc<RefCell<ThumbCache>>,
     request: ThumbRequest,
+}
+
+/// Width / height of an item, clamped to sane bounds; missing or unusable
+/// metadata reads as the core's default aspect.
+fn aspect_of(item: &MediaItem) -> f32 {
+    match (item.meta.width, item.meta.height) {
+        (Some(w), Some(h)) if w > 0 && h > 0 => (w as f32 / h as f32).clamp(0.3, 4.0),
+        _ => gallery_core::timeline::DEFAULT_ASPECT,
+    }
+}
+
+/// Per flat position: (x, w) as fractions of the row's inner width, so the
+/// Slint side can place tiles whatever the live tile size. Only meaningful
+/// in mosaic mode; grid mode tiles are placed by column.
+fn mosaic_fractions(st: &GridState) -> Vec<(f32, f32)> {
+    let mut fracs = vec![(0.0f32, 0.0f32); st.flat.len()];
+    for row in &st.rows {
+        let Row::Tiles { section, start, len } = row else { continue };
+        let base = st.section_start.get(*section).copied().unwrap_or(0) + start;
+        let end = (base + len).min(st.flat.len());
+        let aspects: Vec<f32> = st.flat[base..end].iter().map(|&i| st.items.get(i).map_or(gallery_core::timeline::DEFAULT_ASPECT, aspect_of)).collect();
+        let sum: f32 = aspects.iter().sum();
+        if sum <= 0.0 {
+            continue; // cannot happen (aspects are > 0), but never divide by zero
+        }
+        let mut cum = 0.0f32;
+        for (k, a) in aspects.iter().enumerate() {
+            let w = a / sum;
+            if base + k < fracs.len() {
+                fracs[base + k] = (cum, w);
+            }
+            cum += w;
+        }
+    }
+    fracs
 }
 
 /// Height of row `i`; must match the row heights in grid.slint.
@@ -214,7 +253,12 @@ impl GridModel {
         {
             let mut st = self.st.borrow_mut();
             let columns = columns.max(1);
-            let rows = layout(&st.sections, columns);
+            let rows = if st.mosaic {
+                let aspects: Vec<f32> = st.items.iter().map(aspect_of).collect();
+                gallery_core::timeline::layout_mosaic(&st.sections, &aspects, columns as f32)
+            } else {
+                layout(&st.sections, columns)
+            };
             let mut flat_row = vec![0usize; st.flat.len()];
             let mut row_section = Vec::with_capacity(rows.len());
             // Headers come in section order.
@@ -238,10 +282,18 @@ impl GridModel {
             st.columns = columns;
             st.flat_row = flat_row;
             st.row_section = row_section;
+            st.flat_frac = mosaic_fractions(&st);
             st.tile_models.clear();
             st.tile_order.clear();
         }
         self.notify.reset();
+    }
+
+    /// Switch between the square-tile grid and the mosaic layout. The rows are
+    /// recomputed on the next [`GridModel::relayout`] (e.g. via
+    /// [`GridModel::set_content`]); the caller decides when that happens.
+    pub fn set_mosaic(&self, mosaic: bool) {
+        self.st.borrow_mut().mosaic = mosaic;
     }
 
     pub fn len(&self) -> usize {
@@ -390,6 +442,9 @@ impl GridModel {
             thumbs.pending.insert(item.id, want);
             (self.request)(item.id, &item.path);
         }
+        // Mosaic placement (fractions of the row's inner width); zeros in grid
+        // mode, where tiles are placed by column instead.
+        let (x_frac, w_frac) = self.st.borrow().flat_frac.get(flat).copied().unwrap_or((0.0, 0.0));
         TileData {
             flat: flat as i32,
             has_thumb: cached.is_some(),
@@ -400,6 +455,8 @@ impl GridModel {
             is_video: item.kind == MediaKind::Video,
             favorite: item.favorite,
             duration: item.meta.duration_ms.map(util::duration).unwrap_or_default().into(),
+            x_frac,
+            w_frac,
         }
     }
 
@@ -653,6 +710,48 @@ mod tests {
 
     fn make(f: &Fixture, id: i64) -> TileData {
         f.grid.make_tile(0, &item(id), false)
+    }
+
+    #[test]
+    fn mosaic_rows_carry_row_fractions() {
+        use gallery_core::timeline::Section;
+        let f = fixture();
+        let mut items = vec![item(1), item(2), item(3)];
+        // 4:3, 4:3, 3:4 with a 4-unit row width: 1.33 + 1.33 + 0.75 = 3.4,
+        // which fits, so the section is one row of three tiles.
+        for (it, (w, h)) in items.iter_mut().zip([(400, 300), (800, 600), (300, 400)]) {
+            it.meta.width = Some(w);
+            it.meta.height = Some(h);
+        }
+        let sections = vec![Section { title: "A".into(), items: vec![0, 1, 2] }];
+        let grid = &f.grid;
+        grid.set_mosaic(true);
+        grid.set_content(Arc::new(items), sections, &|s, c| gallery_core::timeline::layout_rows(s, c));
+        use slint::Model;
+        assert_eq!(grid.row_count(), 2); // header + one mosaic row
+        let Some(row) = grid.row_data(1) else { panic!("tiles row") };
+        assert!(row.tiles.row_count() == 3, "one justified row of three tiles");
+        let tiles: Vec<TileData> = (0..3).filter_map(|k| row.tiles.row_data(k)).collect();
+        // Width fractions follow the aspect ratios and fill the row exactly.
+        let total: f32 = tiles.iter().map(|t| t.w_frac).sum();
+        assert!((total - 1.0).abs() < 1e-5, "fractions sum to 1, got {total}");
+        // The wide photo is 800/600 of 400/300 twice as wide as the others.
+        assert!((tiles[1].w_frac / tiles[0].w_frac - 2.0).abs() < 1e-5);
+        // x fractions run left to right and end where the last tile ends.
+        assert!(tiles[0].x_frac < tiles[1].x_frac && tiles[1].x_frac < tiles[2].x_frac);
+        assert!((tiles[2].x_frac + tiles[2].w_frac - 1.0).abs() < 1e-5);
+    }
+
+    #[test]
+    fn grid_mode_leaves_fractions_zero() {
+        use gallery_core::timeline::Section;
+        let f = fixture();
+        let sections = vec![Section { title: "A".into(), items: vec![0] }];
+        f.grid.set_content(Arc::new(vec![item(1)]), sections, &|s, c| gallery_core::timeline::layout_rows(s, c));
+        use slint::Model;
+        let Some(row) = f.grid.row_data(1) else { panic!("tiles row") };
+        let tile = row.tiles.row_data(0).expect("one tile");
+        assert_eq!((tile.x_frac, tile.w_frac), (0.0, 0.0));
     }
 
     #[test]

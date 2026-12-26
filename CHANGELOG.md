@@ -6,6 +6,13 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Mosaic layout: a Grid / Mosaic switch in the gallery toolbar and in Settings > Timeline > Layout. Mosaic keeps each photo's aspect ratio and fills rows edge to edge (justified rows, like Google Photos), instead of the square-cropped tiles of the grid. The choice is remembered. Navigation, the timeline scrubber and the sticky headers work the same in both layouts.
+- Sorting by file name: "Name" joins Date taken and Date modified in the toolbar and Settings. Files list A to Z, grouped by sections (A, B, C ... and a leading "#" for names starting with a digit or symbol), so the scrubber jumps by letter. "On this day" still uses the date taken.
+- Opening videos in an external player: Settings > Viewer > Video playback can be set to "Open in external player", which hands a video to the system's default video player when you open it instead of playing it in the app. The in-viewer player controls and slideshows keep using the in-app player.
+- Configurable mouse wheel: Settings > Viewer > Mouse wheel chooses what the wheel does in the viewer — "Previous / next item" (the default) or "Zoom in / out". Ctrl + wheel does the other action either way; Shift + wheel still pans while zoomed.
+- Set as desktop background and Set as lock screen: two buttons in the viewer's top bar for photos. The wallpaper is applied through the shell's `IDesktopWallpaper` API to every monitor; the lock screen through the documented `Windows.System.UserProfile.LockScreen` API. Files are only read, never modified.
+
 ## [0.3.2] - 2026-12-20
 
 ### Changed
