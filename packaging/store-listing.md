@@ -17,7 +17,7 @@ A fast, local photo and video gallery. One timeline, folder tree, no account, no
 ## Description (max 10,000 characters, plain text)
 
 ```
-Open Photos on its own on Windows 11 today and you get a viewer with no gallery. Finding your pictures and videos as a collection means going through OneDrive. Instant Gallery is a local alternative: it shows the photos and videos already on your PC in one place, with no cloud service involved.
+Instant Gallery shows every photo and video already on your PC in one place. It's a native Windows app that works on your own files, with no account and no cloud service involved.
 
 Open it and everything is in a single timeline, grouped by month, with photos and videos mixed together. Filter by All, Photos or Videos. Your Pictures and Videos folders are scanned by default, and you can add any other folder. Choose a square grid, or a mosaic that keeps each photo's shape.
 
