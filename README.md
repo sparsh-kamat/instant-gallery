@@ -12,7 +12,7 @@ Instant Gallery is an independent project. It is not affiliated with or endorsed
 
 ## Why
 
-Windows 11 split the Photos app in two. The old app became a bare viewer, and the gallery moved into a web app delivered through OneDrive. Without OneDrive there is no gallery. Instant Gallery is a native, local gallery for photos and videos together, with no account and no sign-in.
+Windows 11 split the Photos app in two. The old app became a bare viewer, and the new Photos gallery is a web app delivered through OneDrive. Instant Gallery is a native, local gallery for photos and videos together, with no account and no sign-in.
 
 | | |
 |---|---|
