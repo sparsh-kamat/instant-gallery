@@ -173,8 +173,10 @@ fn aspect_of(item: &MediaItem) -> f32 {
 }
 
 /// Per flat position: (x, w) as fractions of the row's inner width, so the
-/// Slint side can place tiles whatever the live tile size. Only meaningful
-/// in mosaic mode; grid mode tiles are placed by column.
+/// Slint side can place tiles whatever the live tile size. Only used in mosaic
+/// mode; grid mode tiles are placed by column. Full rows are justified; the
+/// last row of a section keeps its natural width, so a leftover photo is not
+/// stretched across the window.
 fn mosaic_fractions(st: &GridState) -> Vec<(f32, f32)> {
     let mut fracs = vec![(0.0f32, 0.0f32); st.flat.len()];
     for row in &st.rows {
@@ -183,6 +185,8 @@ fn mosaic_fractions(st: &GridState) -> Vec<(f32, f32)> {
         let end = (base + len).min(st.flat.len());
         let aspects: Vec<f32> = st.flat[base..end].iter().map(|&i| st.items.get(i).map_or(gallery_core::timeline::DEFAULT_ASPECT, aspect_of)).collect();
         let sum: f32 = aspects.iter().sum();
+        let last_row = st.sections.get(*section).is_some_and(|s| start + len >= s.items.len());
+        let sum = if last_row { sum.max(st.columns as f32) } else { sum };
         if sum <= 0.0 {
             continue; // cannot happen (aspects are > 0), but never divide by zero
         }
@@ -282,7 +286,7 @@ impl GridModel {
             st.columns = columns;
             st.flat_row = flat_row;
             st.row_section = row_section;
-            st.flat_frac = mosaic_fractions(&st);
+            st.flat_frac = if st.mosaic { mosaic_fractions(&st) } else { Vec::new() };
             st.tile_models.clear();
             st.tile_order.clear();
         }
@@ -717,29 +721,38 @@ mod tests {
         use gallery_core::timeline::Section;
         let f = fixture();
         let mut items = vec![item(1), item(2), item(3)];
-        // 4:3, 4:3, 3:4 with a 4-unit row width: 1.33 + 1.33 + 0.75 = 3.4,
-        // which fits, so the section is one row of three tiles.
-        for (it, (w, h)) in items.iter_mut().zip([(400, 300), (800, 600), (300, 400)]) {
+        // 4:3, 8:3 and 3:4 are 1.33 + 2.67 + 0.75 = 4.75 row heights wide, so
+        // 4 columns fit the first two and the third is left over.
+        for (it, (w, h)) in items.iter_mut().zip([(400, 300), (800, 300), (300, 400)]) {
             it.meta.width = Some(w);
             it.meta.height = Some(h);
         }
         let sections = vec![Section { title: "A".into(), items: vec![0, 1, 2] }];
+        let layout = |s: &[Section], c: usize| gallery_core::timeline::layout_rows(s, c);
         let grid = &f.grid;
         grid.set_mosaic(true);
-        grid.set_content(Arc::new(items), sections, &|s, c| gallery_core::timeline::layout_rows(s, c));
+        grid.set_content(Arc::new(items), sections, &layout);
+        grid.relayout(4, &layout);
         use slint::Model;
-        assert_eq!(grid.row_count(), 2); // header + one mosaic row
-        let Some(row) = grid.row_data(1) else { panic!("tiles row") };
-        assert!(row.tiles.row_count() == 3, "one justified row of three tiles");
-        let tiles: Vec<TileData> = (0..3).filter_map(|k| row.tiles.row_data(k)).collect();
-        // Width fractions follow the aspect ratios and fill the row exactly.
-        let total: f32 = tiles.iter().map(|t| t.w_frac).sum();
-        assert!((total - 1.0).abs() < 1e-5, "fractions sum to 1, got {total}");
-        // The wide photo is 800/600 of 400/300 twice as wide as the others.
-        assert!((tiles[1].w_frac / tiles[0].w_frac - 2.0).abs() < 1e-5);
-        // x fractions run left to right and end where the last tile ends.
-        assert!(tiles[0].x_frac < tiles[1].x_frac && tiles[1].x_frac < tiles[2].x_frac);
-        assert!((tiles[2].x_frac + tiles[2].w_frac - 1.0).abs() < 1e-5);
+        assert_eq!(grid.row_count(), 3); // header + full row + leftover row
+        let row = |i: usize| -> Vec<TileData> { grid.row_data(i).expect("a row").tiles.iter().collect() };
+
+        // A full row is justified: widths follow the aspects and fill it.
+        let full = row(1);
+        assert_eq!(full.len(), 2);
+        assert_eq!(full[0].x_frac, 0.0);
+        assert!((full[1].w_frac / full[0].w_frac - 2.0).abs() < 1e-5);
+        assert!((full[1].x_frac - full[0].w_frac).abs() < 1e-5);
+        assert!((full[1].x_frac + full[1].w_frac - 1.0).abs() < 1e-5);
+
+        // The leftover 3:4 photo keeps its shape: 0.75 of 4 row heights.
+        let last = row(2);
+        assert_eq!(last.len(), 1);
+        assert!((last[0].w_frac - 0.75 / 4.0).abs() < 1e-5, "not stretched, got {}", last[0].w_frac);
+
+        // A photo wider than the whole row still fits inside it.
+        grid.relayout(1, &layout);
+        assert!((0..grid.row_count()).flat_map(row).all(|t| t.x_frac + t.w_frac <= 1.0 + 1e-5));
     }
 
     #[test]

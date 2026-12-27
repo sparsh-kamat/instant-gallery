@@ -20,8 +20,8 @@ const MONTH_NAMES: [&str; 12] = [
 ];
 
 /// Group `items` (after `filter`) into sections by the first letter of the
-/// file name, A to Z, with everything that is not a letter in a leading "#"
-/// section. Ties inside a letter are broken by the full path, then by the
+/// file name, A to Z, with everything that does not start with A to Z (digits,
+/// symbols, other alphabets) in one leading "#" section. Ties inside a letter are broken by the full path, then by the
 /// original index, so the order is stable.
 pub fn group_by_name(items: &[MediaItem], filter: Filter) -> Vec<Section> {
     // One lowercase name per item, allocated up front, so the sort below
@@ -33,15 +33,20 @@ pub fn group_by_name(items: &[MediaItem], filter: Filter) -> Vec<Section> {
         .map(|(i, it)| (file_name_lower(&it.path), i))
         .collect();
     let mut order: Vec<(&str, usize)> = names.iter().map(|(n, i)| (n.as_str(), *i)).collect();
+    // Section first: "~" and non-ASCII letters compare greater than "z", and
+    // would otherwise start a second "#" section at the end.
+    let section_of = |name: &str| name.chars().next().map_or(0, letter_of);
     order.sort_unstable_by(|a, b| {
-        a.0.cmp(b.0)
+        section_of(a.0)
+            .cmp(&section_of(b.0))
+            .then_with(|| a.0.cmp(b.0))
             .then_with(|| items[a.1].path.cmp(&items[b.1].path))
             .then_with(|| a.1.cmp(&b.1))
     });
     let mut sections: Vec<Section> = Vec::new();
     let mut current: Option<u8> = None;
     for (name, i) in order {
-        let letter = name.chars().next().map_or(0, letter_of);
+        let letter = section_of(name);
         if current != Some(letter) {
             current = Some(letter);
             sections.push(Section { title: letter_title(letter), items: Vec::new() });
@@ -498,6 +503,19 @@ mod tests {
         let photos = group_by_name(&videos, Filter::Photos);
         assert_eq!(photos.iter().map(|s| s.items.len()).sum::<usize>(), 4);
         assert!(group_by_name(&items, Filter::Videos).is_empty());
+    }
+
+    #[test]
+    fn sort_by_name_has_one_symbol_section() {
+        let names = ["zebra.jpg", "~tmp.jpg", "\u{e9}lan.jpg", "1.jpg", "\u{41c}.jpg", "apple.jpg"];
+        let items: Vec<MediaItem> = names
+            .iter()
+            .enumerate()
+            .map(|(i, n)| item(i as i64 + 1, &format!("C:/p/{n}"), MediaKind::Photo, None, 0))
+            .collect();
+        let s = group_by_name(&items, Filter::All);
+        let got: Vec<(&str, Vec<usize>)> = s.iter().map(|s| (s.title.as_str(), s.items.clone())).collect();
+        assert_eq!(got, vec![("#", vec![3, 1, 2, 4]), ("A", vec![5]), ("Z", vec![0])]);
     }
 
     #[test]

@@ -23,14 +23,22 @@ use windows::Win32::System::Com::{
 };
 use windows::Win32::UI::Shell::{DesktopWallpaper, IDesktopWallpaper};
 
+use crate::com::ensure_com;
+
+/// The shell's wallpaper object. Initialises COM on this thread if needed: the
+/// app calls this from a new worker thread, which has no COM yet.
+fn desktop_wallpaper() -> Result<IDesktopWallpaper> {
+    ensure_com();
+    unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }.context("creating IDesktopWallpaper")
+}
+
 /// Set `path` as the desktop wallpaper on every monitor. Safe to call from
-/// any thread (uses the calling thread's COM apartment, whatever it is).
+/// any thread.
 pub(crate) fn set_desktop_wallpaper(path: &Path) -> Result<()> {
     if !path.is_file() {
         bail!("{} is not a file", path.display());
     }
-    let wallpaper: IDesktopWallpaper =
-        unsafe { CoCreateInstance(&DesktopWallpaper, None, CLSCTX_ALL) }.context("creating IDesktopWallpaper")?;
+    let wallpaper = desktop_wallpaper()?;
     // monitorid None = every monitor; the path is absolute and local.
     unsafe { wallpaper.SetWallpaper(None, &HSTRING::from(path)) }
         .with_context(|| format!("setting the wallpaper to {}", path.display()))?;
@@ -81,4 +89,23 @@ fn set_lock_screen_blocking(path: &Path) -> Result<()> {
         .join()
         .context("setting the lock screen image")?;
     Ok(())
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    /// Only creates the object; the wallpaper is not changed.
+    #[test]
+    fn wallpaper_object_works_on_a_new_thread() {
+        let created = std::thread::spawn(|| desktop_wallpaper().map(|_| ()).map_err(|e| format!("{e:#}")));
+        assert_eq!(created.join().expect("no panic"), Ok(()));
+    }
+
+    #[test]
+    fn missing_file_is_an_error() {
+        let missing = Path::new(r"C:\instant-gallery-no-such-file.jpg");
+        assert!(set_desktop_wallpaper(missing).is_err());
+        assert!(set_lock_screen(missing).is_err());
+    }
 }
