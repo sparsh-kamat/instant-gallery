@@ -1,6 +1,6 @@
 # Microsoft Store listing: Instant Gallery
 
-Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.3.2, language English (United States).
+Copy each field into Partner Center exactly as shown in its block. Store ID 9P1SVT1P1V07, version 0.4.0, language English (United States).
 
 ## Product name
 
@@ -19,7 +19,7 @@ A fast, local photo and video gallery. One timeline, folder tree, no account, no
 ```
 Open Photos on its own on Windows 11 today and you get a viewer with no gallery. Finding your pictures and videos as a collection means going through OneDrive. Instant Gallery is a local alternative: it shows the photos and videos already on your PC in one place, with no cloud service involved.
 
-Open it and everything is in a single timeline, grouped by month, with photos and videos mixed together. Filter by All, Photos or Videos. Your Pictures and Videos folders are scanned by default, and you can add any other folder.
+Open it and everything is in a single timeline, grouped by month, with photos and videos mixed together. Filter by All, Photos or Videos. Your Pictures and Videos folders are scanned by default, and you can add any other folder. Choose a square grid, or a mosaic that keeps each photo's shape.
 
 A FOLDER TREE THAT MATCHES YOUR DISK
 Every folder that contains photos or videos appears in the sidebar, to any depth, each with its own count. One click opens a folder and expands it. The tree starts collapsed every time the app opens. A breadcrumb under the title shows where you are in nested folders.
@@ -34,13 +34,13 @@ OPEN FROM FILE EXPLORER
 Choose Instant Gallery in Open with, or set it as the default app for photos and videos in Windows Settings. Double-clicking a photo or video opens it straight in the viewer, and the arrow keys step through the other photos and videos in the same folder.
 
 VIEWER WITH REAL ZOOM
-Open any photo in its own viewer window, so closing it never closes the gallery. Move between items with the keyboard, zoom up to 800 percent with Ctrl plus the mouse wheel, the plus and minus keys or the zoom control, drag to pan, and double-click to switch between fit and 100 percent. When you zoom in, the full-resolution photo is loaded so detail stays sharp. You can also open the file location in File Explorer or delete to the Recycle Bin.
+Open any photo in its own viewer window, so closing it never closes the gallery. Move between items with the keyboard, zoom up to 800 percent with Ctrl plus the mouse wheel, the plus and minus keys or the zoom control, drag to pan, and double-click to switch between fit and 100 percent. When you zoom in, the full-resolution photo is loaded so detail stays sharp. You can also set a photo as your desktop background or lock screen, open the file location in File Explorer or delete to the Recycle Bin. Prefer to zoom with the wheel alone? Turn that on in Settings.
 
 VIDEO PLAYBACK BUILT IN
-Play videos right in the app using Windows Media Foundation with hardware decoding. Seek bar, volume, loop, full screen and controls that hide automatically. It plays the formats Windows can play, and keyboard shortcuts cover play and pause, skipping and volume.
+Play videos right in the app using Windows Media Foundation with hardware decoding. Seek bar, volume, loop, full screen and controls that hide automatically. It plays the formats Windows can play, and keyboard shortcuts cover play and pause, skipping and volume. If you prefer another player, Settings can open videos in your default one.
 
 MADE FOR WINDOWS
-Mica backdrop, light and dark themes, and a layout that adapts to small windows. Tile size is adjustable, with Ctrl plus the mouse wheel or the zoom buttons. Sort by date taken or date modified.
+Mica backdrop, light and dark themes, and a layout that adapts to small windows. Tile size is adjustable, with Ctrl plus the mouse wheel or the zoom buttons. Sort by date taken, date modified or name.
 
 PUBLIC SOURCE CODE
 Instant Gallery is free, and its source code is public under the MIT + No Claude License (MITNC-1.0). You can read the code, report issues and contribute at https://github.com/sparsh-kamat/instant-gallery
@@ -53,8 +53,8 @@ Notes: HEIC and HEIF photos need the HEIF Image Extensions from the Microsoft St
 ## Product features (up to 20, each max 200 characters, one per line)
 
 ```
-One timeline of all your photos and videos, grouped by month
-Filter by All, Photos or Videos
+One timeline of all your photos and videos, grouped by month, with Photos and Videos filters
+Grid or mosaic layout: square tiles, or rows that keep each photo's shape
 Folder tree in the sidebar: every folder with media, to any depth, with counts
 Opens instantly on later launches thanks to a local index
 Favorites: heart any photo or video with one key and find them in the sidebar
@@ -66,11 +66,11 @@ No telemetry, no analytics, no network requests
 Zoom up to 800% at full resolution, drag to pan, double-click to fit or 100%
 Viewer in its own window, with keyboard navigation
 Open photos and videos straight from File Explorer, then browse the rest of the folder with the arrow keys
-Built-in video player with hardware decoding, seek, volume, loop and full screen
+Built-in video player with hardware decoding, speed, loop and full screen, or use your own player
 Thumbnails from the Windows shell cache, same as File Explorer
 OneDrive and iCloud online-only files are marked and never downloaded in the background
-Sort by date taken or date modified, adjustable tile size
-Delete sends files to the Recycle Bin
+Sort by date taken, date modified or name, with adjustable tile size
+Set photos as desktop background or lock screen; Delete sends files to the Recycle Bin
 Mica backdrop, light and dark themes, adapts to small windows
 Free, with public source code (MITNC-1.0 license)
 ```
@@ -90,10 +90,14 @@ picture viewer
 ## What's new in this version (max 1,500 characters)
 
 ```
-Version 0.3.2
-- Licensed under the MIT + No Claude License (MITNC-1.0).
+Version 0.4.0
+- Mosaic layout: photos keep their shape and fill each row. Switch between Grid and Mosaic at the top of the gallery.
+- Sort by name, grouped by first letter.
+- Set a photo as your desktop background or lock screen from the viewer.
+- Choose what the mouse wheel does in the viewer: next photo or zoom.
+- Open videos in your default video player instead, if you prefer.
 
-Versions 0.3.0 and 0.3.1
+Versions 0.3.0 to 0.3.2
 - Photos and videos open in their own window, so closing a photo never closes the gallery.
 - The folder tree starts collapsed when the app opens.
 - Favorites: press H to heart a photo or video, then open Favorites in the sidebar.
@@ -101,18 +105,8 @@ Versions 0.3.0 and 0.3.1
 - Timeline scrubber: jump to any month from a year strip on the right.
 - Slideshow: full screen, with fades, for the TV. Press F5.
 - Open photos and videos straight from File Explorer (Open with).
-- Zoom navigator: a small map of the photo shows which part you are looking at.
-- Video speed from 0.25x to 2x, plus shuffle and repeat.
-- Zoom and pan for videos.
-- Fixed: a photo from a removed folder could reappear when a new file was added.
-
-Version 0.2.1
-- Sharper thumbnails: the grid now loads thumbnails at the size each tile is actually shown, so photos stay crisp at the largest tile size and on high-DPI screens. Tiles upgrade in place without flicker.
-
-Version 0.2.0
-- Folder tree in the sidebar with per-folder counts.
-- Photo zoom and pan in the viewer, up to 800%, with full-resolution detail.
-- Grid zoom with Ctrl+wheel, smoother sidebar, and a layout that adapts to small windows.
+- Zoom and pan for videos, speed from 0.25x to 2x, shuffle and repeat.
+- Licensed under the MIT + No Claude License (MITNC-1.0).
 ```
 
 ## Copyright and trademark info
@@ -189,7 +183,7 @@ Upload from `packaging/store-screenshots/` in this order (1920x1080 PNG, each un
 4. 04-viewer.png: full-window photo viewer. Caption: "A clean, full-window viewer"
 5. 05-viewer-zoom.png: zoomed in on a detailed photo, with the navigator map bottom-right. Caption: "Zoom up to 800% with a navigator to find your way"
 6. 06-video-player.png: built-in video player with speed, shuffle and repeat buttons. Caption: "A video player with speed, shuffle and repeat"
-7. 07-video-speed.png: video player with the speed list open (1.5x selected). Caption: "Slow motion or fast forward: 0.25x to 2x"
+7. 07-mosaic.png: the gallery in the mosaic layout. Caption: "Mosaic layout: every photo keeps its shape"
 8. 08-favorites.png: the Favorites view with hearts on the tiles. Caption: "Favorites: one key, all your best shots in one place"
 9. 09-on-this-day.png: the "On this day" banner above the gallery. Caption: "On this day: photos from this date in earlier years"
 10. 10-slideshow.png: a slideshow running with its control bar. Caption: "Slideshow: full screen, with fades, for the TV"
@@ -206,7 +200,7 @@ The Store takes one trailer: the `.mp4` plus a thumbnail image.
 1. Pricing and availability: Free, all markets, visibility Public. No trial, no sale pricing.
 2. Properties: Category "Photo & video". Privacy policy URL as above. Support contact info as above. In "This app accesses, collects or transmits..." questions, answer No to everything (no personal data, no network, no ads, no accounts). System requirements as above.
 3. Age ratings: complete the IARC questionnaire with the answers listed above. Expect Everyone / 3+.
-4. Packages: upload `dist\InstantGallery_0.3.2_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
+4. Packages: upload `dist\InstantGallery_0.4.0_x64.msix`, built with `scripts/build-msix.ps1` using the real Store identity (Name SkamatApplications.InstantGallery, Publisher CN=23D76C63-D11A-4F8F-B9A7-852B2CA279DE, Publisher display name Skamat Applications), or use the `store-msix` artifact from the GitHub release workflow. Device family: Windows Desktop. Wait for the package validation to pass.
 5. Store listing (English, United States): paste Description, Product features, What's new, Search terms, Copyright and trademark info, Additional license terms, Developed by, Support contact info, Website. Upload the ten screenshots from `packaging/store-screenshots/` in the order listed, and add the trailer and its thumbnail. Short description goes in the short description field. Store logos come from the package assets.
-6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; open source at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
+6. Submission options: Publish automatically after certification. Notes for certification: "Desktop app using runFullTrust to read the user's chosen photo/video folders and Windows shell thumbnails; no network access; public source code at https://github.com/sparsh-kamat/instant-gallery". No sign-in is needed to test the app. Open it, and it scans the Pictures and Videos folders.
 7. Review everything and press Submit to the Store.

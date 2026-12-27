@@ -6,12 +6,16 @@ All notable changes to this project are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-27
+
+These features were contributed by [ErfanNamira](https://github.com/ErfanNamira) in [#4](https://github.com/sparsh-kamat/instant-gallery/pull/4).
+
 ### Added
-- Mosaic layout: a Grid / Mosaic switch in the gallery toolbar and in Settings > Timeline > Layout. Mosaic keeps each photo's aspect ratio and fills rows edge to edge (justified rows, like Google Photos), instead of the square-cropped tiles of the grid. The choice is remembered. Navigation, the timeline scrubber and the sticky headers work the same in both layouts.
-- Sorting by file name: "Name" joins Date taken and Date modified in the toolbar and Settings. Files list A to Z, grouped by sections (A, B, C ... and a leading "#" for names starting with a digit or symbol), so the scrubber jumps by letter. "On this day" still uses the date taken.
-- Opening videos in an external player: Settings > Viewer > Video playback can be set to "Open in external player", which hands a video to the system's default video player when you open it instead of playing it in the app. The in-viewer player controls and slideshows keep using the in-app player.
-- Configurable mouse wheel: Settings > Viewer > Mouse wheel chooses what the wheel does in the viewer — "Previous / next item" (the default) or "Zoom in / out". Ctrl + wheel does the other action either way; Shift + wheel still pans while zoomed.
-- Set as desktop background and Set as lock screen: two buttons in the viewer's top bar for photos. The wallpaper is applied through the shell's `IDesktopWallpaper` API to every monitor; the lock screen through the documented `Windows.System.UserProfile.LockScreen` API. Files are only read, never modified.
+- Mosaic layout: a Grid / Mosaic switch in the gallery toolbar and in Settings > Timeline > Layout. Mosaic keeps each photo's shape and fills rows edge to edge, instead of cropping every photo to a square. The choice is remembered.
+- Sorting by file name: "Name" joins Date taken and Date modified in the toolbar and in Settings. Files are listed A to Z and grouped by first letter, with one "#" group at the top for names that start with a digit, a symbol or a letter outside A to Z. "On this day" still uses the date taken.
+- Opening videos in an external player: set Settings > Viewer > Video playback to "Open in external player" to open videos from the gallery in your default video player. Slideshows still play videos in the app.
+- Mouse wheel setting: Settings > Viewer > Mouse wheel chooses whether the wheel moves to the previous / next item (the default) or zooms. Ctrl + wheel does the other one, and Shift + wheel pans while zoomed.
+- Set as desktop background and Set as lock screen: two buttons in the viewer's top bar for photos. The photo file is only read, never changed.
 
 ## [0.3.2] - 2026-12-20
 
@@ -85,6 +89,7 @@ First public release.
 - SQLite index for instant startup, with background rescan.
 - Settings page with an About section that includes the Slint attribution.
 
+[0.4.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.4.0
 [0.3.2]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.2
 [0.3.1]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.1
 [0.3.0]: https://github.com/sparsh-kamat/instant-gallery/releases/tag/v0.3.0
